@@ -1,0 +1,17 @@
+# CODEX_HANDOFF ｜ 技術接手
+
+**最新狀態（2026-12-27）**：`v0.2.0`「銀鏡聖所」已完成開發、Phase 7 視覺修正、單元測試、建置、單檔 HTML 打包、全流程真實輸入 E2E 與 HTTP／單檔／`file://` 煙霧測試，皆以 `exit 0` 通過、零瀏覽器錯誤、零 404。完整技術規格以專案根目錄 `CODEX_HANDOFF.md` 為準，測試報告見 `TEST_REPORT.md`。
+
+## 舊版可用資訊（唯讀保留）
+舊版位於 `REWORLD-v0.1.2-ref/`，舊存檔位於 `reworld.v01*`。新版完全隔離，不讀寫舊版存檔。
+
+## v0.2.0 摘要
+- **版本與目錄**：`v0.2.0`，開發目錄 `d:\REWORLD\REWORLD-new\`，交付包 `d:\REWORLD\REWORLD-new\_release\`。
+- **環境**：Windows 11、Node.js `v22.14.0`、Edge `159.0.4402.78`（SwiftShader）、Three.js `^0.180.0`、Vite `6.4.6`、TypeScript `^5.8.0`。
+- **存檔格式**：`localStorage["reworld.v02.save"]`（`schemaVersion: 1`），損壞進入唯讀模式不覆寫。
+- **主要模組**：`src/glyphs.ts`、`src/state.ts`、`src/puzzles.ts`、`src/save.ts`、`src/textures.ts`、`src/audio.ts`、`src/player.ts`、`src/scene/*`、`src/timeline.ts`、`src/journal.ts`、`src/main.ts`。
+- **已跑驗證**：`tests/game.test.ts`（3/3）、`npm run build`、`scripts/standalone.mjs`（590 KB）、`tests/e2e.mjs`（exit 0，10 張截圖）、`tests/release-check.mjs`（HTTP / 單檔 / `file://` 全過）。
+- **未跑項目**：實體 GPU、Safari / Firefox、手機觸控、真人試聽音效與盲玩時長。
+- **下一步**：依 [[REWORLD-我的試玩|我的試玩]] 回饋微調空間引導與提示，並考慮拆分 `src/ui.ts` 與新增 JSON 存檔匯出／匯入。
+
+交付同步更新 [[REWORLD-本次交付|本次交付]]、[[REWORLD-版本與進度|版本與進度]]、[[REWORLD-驗收清單|驗收清單]]。

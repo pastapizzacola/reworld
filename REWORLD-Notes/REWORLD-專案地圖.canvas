@@ -1,0 +1,193 @@
+{
+  "nodes": [
+    {
+      "id": "0000000000000001",
+      "type": "file",
+      "file": "進度/REWORLD-版本與進度.md",
+      "x": 0,
+      "y": 0,
+      "width": 355,
+      "height": 276,
+      "color": "5"
+    },
+    {
+      "id": "0000000000000002",
+      "type": "file",
+      "file": "進度/REWORLD-本次交付.md",
+      "x": 430,
+      "y": 0,
+      "width": 355,
+      "height": 276,
+      "color": "4"
+    },
+    {
+      "id": "0000000000000003",
+      "type": "file",
+      "file": "進度/REWORLD-我的試玩.md",
+      "x": 860,
+      "y": 0,
+      "width": 355,
+      "height": 276,
+      "color": "3"
+    },
+    {
+      "id": "0000000000000004",
+      "type": "file",
+      "file": "設計/REWORLD-世界樹.md",
+      "x": 0,
+      "y": 360,
+      "width": 355,
+      "height": 276,
+      "color": "6"
+    },
+    {
+      "id": "0000000000000005",
+      "type": "file",
+      "file": "REWORLD-00 首頁.md",
+      "x": 430,
+      "y": 360,
+      "width": 355,
+      "height": 276,
+      "color": "5"
+    },
+    {
+      "id": "0000000000000006",
+      "type": "file",
+      "file": "設計/REWORLD-知識筆記.md",
+      "x": 860,
+      "y": 360,
+      "width": 355,
+      "height": 276,
+      "color": "6"
+    },
+    {
+      "id": "0000000000000007",
+      "type": "file",
+      "file": "設計/REWORLD-設計決策.md",
+      "x": 0,
+      "y": 720,
+      "width": 355,
+      "height": 276,
+      "color": "2"
+    },
+    {
+      "id": "0000000000000008",
+      "type": "file",
+      "file": "進度/REWORLD-驗收清單.md",
+      "x": 430,
+      "y": 720,
+      "width": 355,
+      "height": 276,
+      "color": "4"
+    },
+    {
+      "id": "0000000000000009",
+      "type": "file",
+      "file": "交接/REWORLD-CODEX_HANDOFF.md",
+      "x": 860,
+      "y": 720,
+      "width": 355,
+      "height": 276,
+      "color": "2"
+    },
+    {
+      "id": "000000000000000a",
+      "type": "file",
+      "file": "設計/REWORLD-美術與介面.md",
+      "x": 0,
+      "y": 1060,
+      "width": 355,
+      "height": 240,
+      "color": "6"
+    },
+    {
+      "id": "000000000000000b",
+      "type": "file",
+      "file": "進度/REWORLD-問題追蹤.md",
+      "x": 430,
+      "y": 1060,
+      "width": 355,
+      "height": 240,
+      "color": "1"
+    }
+  ],
+  "edges": [
+    {
+      "id": "0000000000000064",
+      "fromNode": "0000000000000001",
+      "toNode": "0000000000000002",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "0000000000000065",
+      "fromNode": "0000000000000002",
+      "toNode": "0000000000000003",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "0000000000000066",
+      "fromNode": "0000000000000005",
+      "toNode": "0000000000000002",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "0000000000000067",
+      "fromNode": "0000000000000005",
+      "toNode": "0000000000000004",
+      "fromSide": "left",
+      "toSide": "right"
+    },
+    {
+      "id": "0000000000000068",
+      "fromNode": "0000000000000005",
+      "toNode": "0000000000000006",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "0000000000000069",
+      "fromNode": "0000000000000005",
+      "toNode": "0000000000000008",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "000000000000006a",
+      "fromNode": "0000000000000007",
+      "toNode": "0000000000000004",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "000000000000006b",
+      "fromNode": "0000000000000008",
+      "toNode": "0000000000000009",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "000000000000006c",
+      "fromNode": "0000000000000007",
+      "toNode": "0000000000000008",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "000000000000006d",
+      "fromNode": "0000000000000007",
+      "toNode": "000000000000000a",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "000000000000006e",
+      "fromNode": "0000000000000008",
+      "toNode": "000000000000000b",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ]
+}

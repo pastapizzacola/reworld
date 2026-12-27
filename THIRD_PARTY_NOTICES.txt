@@ -1,0 +1,18 @@
+RE:WORLD v0.2.0 — Third-Party Software Notices
+
+This project bundles or depends on the following open-source software:
+
+1. three (Three.js) — MIT License
+   Copyright © 2010-2025 three.js authors
+   See THREE-LICENSE.txt for the full license text.
+
+Development and verification tooling (not bundled into runtime builds):
+- typescript — Apache-2.0 License
+- vite — MIT License
+- tsx — MIT License
+- playwright-core — Apache-2.0 License
+- @types/node, @types/three — MIT License
+
+All 3D geometry, procedural CanvasTexture images, ancient glyph vector shapes,
+Web Audio API sound effects, narrative copy, and UI design in RE:WORLD v0.2.0
+are original and created locally with zero external network assets or paid APIs.

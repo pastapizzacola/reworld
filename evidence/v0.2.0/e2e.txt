@@ -1,0 +1,25 @@
+Browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+URL: http://127.0.0.1:14475/
+[01] Title screen captured
+[02] Explore HUD captured
+PASS: RMB contextmenu prevented (listener saw event=true)
+PASS: South wall collision clamped at z=14.75
+PASS: Window blur clears pressed keys cleanly
+[03] First interactable prompt captured
+[04] Sundial inspection mode captured
+PASS: Puzzle 1 solved via real interaction (Node 1 unlocked)
+[05] Silver Sight mode captured
+PASS: Puzzle 2 solved via real interaction (Node 2 unlocked)
+[06] Ancient script tablet captured
+[08] Exploration Journal (glyphs & hypothesis input) captured
+PASS: Puzzle 3 solved via real interaction (Node 3 unlocked)
+PASS: Entered Sanctum (Node 4 unlocked)
+[07] Silver horizontal World Tree captured
+PASS: Puzzle 4 rewind discovery recorded!
+PASS: Returned safely to furthest progress with knowledge intact
+PASS: Auto-save & reload persistence verified
+[09] Settings & 3-tier hints menu captured
+[10] Ending screen captured
+PASS: Responsive check at 1024x640 passed
+PASS: Legacy reworld.v01* keys untouched
+PASS: Zero console errors & zero pageerrors!

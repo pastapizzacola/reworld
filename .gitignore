@@ -1,0 +1,29 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+_release/
+*.zip
+REWORLD-v*.html
+
+# Local secrets, certs & environment files
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Logs, caches & OS files
+*.log
+npm-debug.log*
+.vite/
+.cache/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Obsidian vault configs (never commit into content folder or repo)
+**/.obsidian/
+
+# Release staging
+SHA256SUMS

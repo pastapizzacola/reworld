@@ -1,0 +1,123 @@
+name: Deploy GitHub Pages (Desktop + Mobile)
+
+# 支援兩種部署模式，同一份 Workflow 自動判斷：
+#
+# 【模式 A｜雙倉庫保護原始碼（推薦）】
+#   1. 將本開發倉庫設為 Private（保護 src/、SOLUTION.md、REWORLD-Notes/）。
+#   2. 另建一個公開發布庫（例如 <你的帳號>/reworld-play），並啟用 Pages (Source: main / root)。
+#   3. 在本 Private 開發庫設定：
+#        Settings -> Secrets and variables -> Actions:
+#        - Secret:   DEPLOY_TOKEN       (具有公開發布庫 Contents: Read and write 權限的 Fine-grained PAT)
+#        - Variable: PAGES_PUBLIC_REPO  (例如 pastapizzacola/reworld-play)
+#
+# 【模式 B｜單一公開倉庫零金鑰（自動備援）】
+#   未設定 DEPLOY_TOKEN / PAGES_PUBLIC_REPO 時，自動部署至本倉庫的 gh-pages 分支。
+#   在 Settings -> Pages 將 Source 設為 Deploy from a branch -> gh-pages / (root)。
+#
+# 網址對應（兩種模式相同）：
+#   - 推送 main 分支         -> 更新根目錄 /          （保留既有 /mobile/）
+#   - 推送 mobile-touch 分支 -> 只更新 /mobile/ 子目錄（保留既有根目錄桌機版）
+
+on:
+  push:
+    branches:
+      - main
+      - mobile-touch
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source branch
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies & build dist/
+        run: |
+          npm ci
+          npm run build
+
+      - name: Verify relative Vite base & single-asset dist
+        run: |
+          test -f dist/index.html
+          grep -q 'src="./assets/' dist/index.html
+
+      - name: Publish dist/ (preserving counterpart path)
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          PAGES_PUBLIC_REPO: ${{ vars.PAGES_PUBLIC_REPO }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "$DEPLOY_TOKEN" ] && [ -n "$PAGES_PUBLIC_REPO" ]; then
+            TARGET_REPO="$PAGES_PUBLIC_REPO"
+            TARGET_BRANCH="main"
+            AUTH_TOKEN="$DEPLOY_TOKEN"
+            MODE="dual-repo"
+          else
+            TARGET_REPO="$CURRENT_REPO"
+            TARGET_BRANCH="gh-pages"
+            AUTH_TOKEN="$GITHUB_TOKEN"
+            MODE="single-repo-gh-pages"
+          fi
+
+          echo "Deploy mode: $MODE -> $TARGET_REPO ($TARGET_BRANCH) from branch '$BRANCH_NAME'"
+
+          DEPLOY_DIR="$(mktemp -d)"
+          REMOTE_URL="https://x-access-token:${AUTH_TOKEN}@github.com/${TARGET_REPO}.git"
+
+          if git ls-remote --exit-code --heads "$REMOTE_URL" "$TARGET_BRANCH" >/dev/null 2>&1; then
+            git clone --depth 1 --branch "$TARGET_BRANCH" "$REMOTE_URL" "$DEPLOY_DIR"
+          else
+            git init -b "$TARGET_BRANCH" "$DEPLOY_DIR"
+            git -C "$DEPLOY_DIR" remote add origin "$REMOTE_URL"
+          fi
+
+          if [ "$BRANCH_NAME" = "mobile-touch" ]; then
+            # 只更新 /mobile/ 子目錄，保留根目錄桌機版
+            rm -rf "$DEPLOY_DIR/mobile"
+            mkdir -p "$DEPLOY_DIR/mobile"
+            cp -R dist/. "$DEPLOY_DIR/mobile/"
+            touch "$DEPLOY_DIR/.nojekyll"
+            MSG="deploy(mobile): update /mobile/ from mobile-touch (${COMMIT_SHA::7})"
+          else
+            # 更新根目錄桌機版，保留既有 /mobile/、.git/、CNAME
+            find "$DEPLOY_DIR" -mindepth 1 -maxdepth 1 \
+              ! -name '.git' \
+              ! -name 'mobile' \
+              ! -name 'CNAME' \
+              -exec rm -rf {} +
+            cp -R dist/. "$DEPLOY_DIR/"
+            touch "$DEPLOY_DIR/.nojekyll"
+            MSG="deploy(desktop): update root from main (${COMMIT_SHA::7})"
+          fi
+
+          git -C "$DEPLOY_DIR" config user.name "github-actions[bot]"
+          git -C "$DEPLOY_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$DEPLOY_DIR" add -A
+
+          if git -C "$DEPLOY_DIR" diff --cached --quiet; then
+            echo "No changes to deploy."
+          else
+            git -C "$DEPLOY_DIR" commit -m "$MSG"
+            git -C "$DEPLOY_DIR" push -u origin "$TARGET_BRANCH"
+          fi
+
+          rm -rf "$DEPLOY_DIR"

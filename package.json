@@ -1,0 +1,27 @@
+{
+  "name": "reworld",
+  "version": "0.2.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "standalone": "node scripts/standalone.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:release": "node tests/release-check.mjs",
+    "package": "node scripts/package-release.mjs",
+    "sync:obsidian": "node scripts/sync-obsidian.mjs"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/three": "^0.180.0",
+    "playwright-core": "^1.50.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0"
+  }
+}
