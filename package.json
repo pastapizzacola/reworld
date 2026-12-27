@@ -1,6 +1,6 @@
 {
   "name": "reworld",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "private": true,
   "scripts": {
@@ -9,7 +9,9 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "standalone": "node scripts/standalone.mjs",
     "test:e2e": "node tests/e2e.mjs",
+    "test:touch": "node tests/touch-e2e.mjs",
     "test:release": "node tests/release-check.mjs",
+    "serve:lan": "node scripts/serve-lan.mjs",
     "package": "node scripts/package-release.mjs",
     "sync:obsidian": "node scripts/sync-obsidian.mjs"
   },

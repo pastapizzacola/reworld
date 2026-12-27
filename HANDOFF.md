@@ -3,11 +3,11 @@
 本文件說明 `v0.2.0` 的交付成果、已知限制與後續路線。技術細節請參閱 [CODEX_HANDOFF.md](CODEX_HANDOFF.md)，實測數據請參閱 [TEST_REPORT.md](TEST_REPORT.md)，設計規劃請參閱 [GAME_DESIGN.md](GAME_DESIGN.md)。
 
 ## 目前狀態
-- **版本**：`v0.2.0`（主世界線第一人稱密室逃脫原型）
+- **版本**：`v0.2.1`（`mobile-touch` 分支，手機／平板觸控支援）；桌機穩定版 `v0.2.0` 位於 `main` 分支
 - **交付位置**：`REWORLD-new/_release/`
-  - `REWORLD-v0.2.0.zip`（完整專案、原始碼、`dist/`、單檔 HTML、測試、截圖、`REWORLD-Notes/` 與 `SHA256SUMS`）
-  - `REWORLD-v0.2.0-Obsidian.zip`（可獨立開啟的 `REWORLD-Notes/` 知識庫壓縮包）
-  - `REWORLD-v0.2.0.html`（590 KB 離線單檔可執行版）
+  - `REWORLD-v0.2.1.zip` / `REWORLD-v0.2.0.zip`（完整專案、原始碼、`dist/`、單檔 HTML、`REWORLD-Notes/` 與 `SHA256SUMS`）
+  - `REWORLD-v0.2.1-Obsidian.zip` / `REWORLD-v0.2.0-Obsidian.zip`
+  - `REWORLD-v0.2.1.html`（605 KB 離線單檔版）與 `REWORLD-v0.2.0.html`（597 KB）
   - `HANDOFF.md`、`CODEX_HANDOFF.md`、`TEST_REPORT.md` 副本
 - **舊版保護**：`REWORLD-v0.1.2-ref/` 維持唯讀未改動；新版存檔鍵 `reworld.v02.save` 與 `reworld.v01*` 完全隔離。
 
@@ -20,6 +20,8 @@
 - 探索筆記（`J`）：分離事實／驗證／待查、玩家自填文字推測、自由筆記、輸入框熱鍵隔離。
 - 極簡 HUD、`Esc` 設定選單（含主動式三級提示、音量／靜音、回到安全位置、重新開始）與 Web Audio 程序化音效。
 - 內嵌 SVG favicon，達成瀏覽器零 `console.error`、零 `pageerror`、零 404。
+- **v0.2.1 觸控與行動支援**：多點觸控虛擬搖桿（左移＋自動奔跑／右轉視角）、Pointer Events 機關與世界樹拖曳、直向橫放提示、畫質／靈敏度設定、iOS 音效解鎖、`npm run serve:lan` 區網試玩伺服器。
+- **Git 雙分支與 Pages 部署**：本機 `main`（`v0.2.0` 桌機版）與 `mobile-touch`（`v0.2.1` 觸控版）分支、`.gitignore` 與雙模式 `.github/workflows/deploy-pages.yml`（支援雙倉庫保護原始碼或單倉庫 `gh-pages`）。
 
 ## 已知問題與限制
 - **尚未進行真人首次盲玩與實體裝置驗證**：目前所有瀏覽器驗證皆在 Windows 11 + Microsoft Edge 159（SwiftShader 軟體 WebGL）無頭環境完成；尚未驗證實體 GPU 幀率、Safari / Firefox 相容性、手機觸控版面，以及真人透過喇叭／耳機試聽音效平衡與實際盲玩時間（目標 20～40 分鐘）。

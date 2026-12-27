@@ -11,6 +11,7 @@ export interface SceneEnv {
   dustPoints: THREE.Points;
   silverMotes: THREE.Points;
   setSilverBlend(blend: number): void;
+  setQuality(quality: "standard" | "smooth", isTouch: boolean): void;
   updateAtmosphere(elapsed: number): void;
   captureThumbnail(): string;
   dispose(): void;
@@ -175,17 +176,35 @@ export function createSceneEnv(canvas: HTMLCanvasElement): SceneEnv {
   );
   scene.add(silverMotes);
 
-  const resize = () => {
+  let currentQuality: "standard" | "smooth" = "standard";
+  let currentIsTouch = false;
+
+  const applyQualityAndSize = () => {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    const dpr = isHeadless ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
+    const rawDpr = window.devicePixelRatio || 1;
+    const maxDpr = currentQuality === "smooth" ? 1.0 : currentIsTouch ? 1.5 : 1.75;
+    const dpr = isHeadless ? 1 : Math.min(rawDpr, maxDpr);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
+
+    const shadowsOn = !isHeadless && currentQuality === "standard";
+    renderer.shadowMap.enabled = shadowsOn;
+    sunLight.castShadow = shadowsOn;
+    if (shadowsOn) {
+      const smSize = currentIsTouch ? 1024 : 2048;
+      if (sunLight.shadow.mapSize.x !== smSize) {
+        sunLight.shadow.mapSize.set(smSize, smSize);
+        sunLight.shadow.map?.dispose();
+        sunLight.shadow.map = null;
+      }
+    }
   };
-  resize();
-  window.addEventListener("resize", resize);
+  applyQualityAndSize();
+  window.addEventListener("resize", applyQualityAndSize);
+  window.addEventListener("orientationchange", applyQualityAndSize);
 
   const thumbCanvas = document.createElement("canvas");
   thumbCanvas.width = 320;
@@ -218,6 +237,11 @@ export function createSceneEnv(canvas: HTMLCanvasElement): SceneEnv {
       sunLight.intensity = 2.15 - b * 0.85;
       renderer.toneMappingExposure = 1.08 - b * 0.06;
     },
+    setQuality(quality: "standard" | "smooth", isTouch: boolean) {
+      currentQuality = quality;
+      currentIsTouch = isTouch;
+      applyQualityAndSize();
+    },
     updateAtmosphere(elapsed: number) {
       dustPoints.rotation.y = elapsed * 0.008;
       dustPoints.position.y = Math.sin(elapsed * 0.32) * 0.22;
@@ -234,7 +258,8 @@ export function createSceneEnv(canvas: HTMLCanvasElement): SceneEnv {
       }
     },
     dispose() {
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", applyQualityAndSize);
+      window.removeEventListener("orientationchange", applyQualityAndSize);
       renderer.dispose();
     },
   };

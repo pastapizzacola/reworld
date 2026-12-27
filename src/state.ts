@@ -91,10 +91,15 @@ export interface KnowledgeState {
   playerNotes: string;
 }
 
+export type TouchMode = "auto" | "on" | "off";
+export type QualityMode = "standard" | "smooth";
+
 export interface GameSettings {
   volume: number; // 0..1
   muted: boolean;
   sensitivity: number; // 0.5..2.0
+  touchMode: TouchMode;
+  quality: QualityMode;
 }
 
 export interface GameState {
@@ -227,6 +232,8 @@ export function createNewGameState(now = Date.now()): GameState {
       volume: 0.6,
       muted: false,
       sensitivity: 1.0,
+      touchMode: "auto",
+      quality: "standard",
     },
     hintTiersUsed: {},
     playTimeSec: 0,

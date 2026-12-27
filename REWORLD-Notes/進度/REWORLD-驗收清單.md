@@ -13,6 +13,16 @@
 - [x] 兩種桌面尺寸（`1366×768` 與 `1024×640`）下按鈕可讀，無重疊或溢位。（2026-12-27，`e2e.txt`）
 - [x] 建置可重現，分列 HTTP、單檔、`file://` 真實結果，零錯誤零 404。（2026-12-27，`build.txt`、`release-check.txt`）
 
+## v0.2.1 觸控與行動版自動化驗證（2026-12-28）
+
+- [x] 手機直向（`390×844`）顯示橫放提示，橫向（`844×390`）自動隱藏且按鈕皆 `>= 44×44px`。（`evidence/v0.2.1/touch-e2e.txt`）
+- [x] 左半虛擬搖桿移動與推到底自動奔跑、右半拖曳轉視角、雙指同時多點觸控皆正常。（`evidence/v0.2.1/touch-e2e.txt`）
+- [x] 機關單指拖曳旋轉不誤觸鏡頭、世界樹單指滑動平移、筆記輸入框熱鍵隔離皆正常。（`evidence/v0.2.1/touch-e2e.txt`）
+- [x] 平板（`1024×768`）選單切換「觸控介面：自動／關閉」與「畫質：標準／流暢」正常。（`evidence/v0.2.1/touch-e2e.txt`）
+- [x] `v0.2.0` 舊存檔無縫載入並補齊 `touchMode` / `quality` 預設值。（`evidence/v0.2.1/unit.txt` 4/4 通過）
+- [x] `npm run serve:lan -- --self-test` 成功綁定 `0.0.0.0` 並輸出區網 IPv4 網址。（`evidence/v0.2.1/lan-check.txt`）
+- [x] 零 `console.error`、零 `pageerror`、零 HTTP 404、`dist/` + `REWORLD-v0.2.1.html` + `file://` 全過。（`evidence/v0.2.1/release-check.txt`）
+
 ## 尚未驗證（需真人／實體裝置）
 
 - [ ] 實體 GPU 幀率、Pointer Lock 實際滑鼠手感與右鍵長拖曳體感。

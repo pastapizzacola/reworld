@@ -48,6 +48,7 @@ import {
 } from "./state";
 import { createTextures } from "./textures";
 import { WorldTreeView } from "./timeline";
+import { TouchController, resolveTouchEnabled } from "./touch";
 import "./style.css";
 
 const canvas = document.getElementById("world-canvas") as HTMLCanvasElement;
@@ -74,16 +75,27 @@ let inspected: InteractableDef | null = null;
 let inspectZoomOffset = 0;
 let selectedAstrolabeRing: 0 | 1 | 2 = 0;
 let inspectDragActive = false;
+let inspectPointerId: number | null = null;
 let inspectDragX = 0;
 let toastText = "";
 let toastTimer = 0;
 let hintTierShown = 0;
 let showControlsHelp = false;
+let orientDismissed = false;
 let readonlySave = !loaded.ok;
 let autoSaveTimer = 0;
+let mountedHudTouch: boolean | null = null;
 
 const worldTreeView = new WorldTreeView();
 const journalView = new JournalView();
+
+const isTouchUIActive = (): boolean => resolveTouchEnabled(state.settings.touchMode);
+const isPortraitPhone = (): boolean =>
+  window.innerHeight > window.innerWidth && window.innerWidth < 680;
+
+const applyRuntimeQuality = (): void => {
+  env.setQuality(state.settings.quality, isTouchUIActive());
+};
 
 const pose = {
   x: state.world.x,
@@ -137,6 +149,37 @@ const player = new PlayerController(
 );
 
 setAudioSettings(state.settings.volume, state.settings.muted);
+applyRuntimeQuality();
+
+const touchCtrl = new TouchController({
+  isActive: () => mode === "explore" && isTouchUIActive(),
+  getSensitivity: () => state.settings.sensitivity,
+  onMove: (forward, strafe, sprint) => {
+    player.setVirtualMove(forward, strafe, sprint);
+  },
+  onLook: (yawDelta, pitchDelta) => {
+    player.addLookDelta(yawDelta, pitchDelta);
+  },
+  onFirstGesture: () => {
+    unlockAudio();
+  },
+});
+
+// Reliable iOS Safari Web Audio unlock on first touch/pointer gesture
+const unlockOnce = () => {
+  unlockAudio();
+};
+window.addEventListener("touchstart", unlockOnce, { once: true, passive: true });
+window.addEventListener("pointerdown", unlockOnce, { once: true, passive: true });
+window.addEventListener("orientationchange", () => {
+  setTimeout(() => {
+    applyRuntimeQuality();
+    if (mode === "explore") renderHUD();
+  }, 120);
+});
+window.addEventListener("resize", () => {
+  if (mode === "explore") renderHUD();
+});
 
 // ---------------------------------------------------------------------------
 // Mode Transitions
@@ -144,6 +187,8 @@ setAudioSettings(state.settings.volume, state.settings.muted);
 function setMode(next: GameMode): void {
   mode = next;
   player.clearInputs();
+  touchCtrl.detach();
+  mountedHudTouch = null;
   if (next !== "explore") {
     player.releasePointerLock();
   }
@@ -459,9 +504,9 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// Clicking canvas in explore mode: interact if hovering close OR request Pointer Lock
+// Clicking canvas in explore mode: interact if hovering close OR request Pointer Lock (desktop mouse only)
 canvas.addEventListener("click", (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || isTouchUIActive()) return;
   unlockAudio();
   if (mode !== "explore") return;
   if (hovered && !player.pointerLocked) {
@@ -473,17 +518,28 @@ canvas.addEventListener("click", (e) => {
   }
 });
 
-// Direct drag manipulation in Inspection Mode
-canvas.addEventListener("mousedown", (e) => {
-  if (mode !== "inspect" || !inspected || e.button !== 0) return;
+// Direct drag manipulation in Inspection Mode (Pointer Events: mouse + touch!)
+canvas.addEventListener("pointerdown", (e) => {
+  if (mode !== "inspect" || !inspected) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  e.preventDefault();
+  unlockAudio();
   inspectDragActive = true;
+  inspectPointerId = e.pointerId;
   inspectDragX = e.clientX;
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // ignore
+  }
 });
 
-window.addEventListener("mousemove", (e) => {
+window.addEventListener("pointermove", (e) => {
   if (!inspectDragActive || mode !== "inspect" || !inspected) return;
+  if (inspectPointerId !== null && e.pointerId !== inspectPointerId) return;
   const dx = e.clientX - inspectDragX;
   if (Math.abs(dx) >= 28) {
+    e.preventDefault();
     const step = dx > 0 ? 1 : -1;
     inspectDragX = e.clientX;
     if (inspected.id === "sundial") applySundialStep(step);
@@ -493,9 +549,13 @@ window.addEventListener("mousemove", (e) => {
   }
 });
 
-window.addEventListener("mouseup", () => {
+const endInspectDrag = (e: PointerEvent) => {
+  if (inspectPointerId !== null && e.pointerId !== inspectPointerId) return;
   inspectDragActive = false;
-});
+  inspectPointerId = null;
+};
+window.addEventListener("pointerup", endInspectDrag);
+window.addEventListener("pointercancel", endInspectDrag);
 
 canvas.addEventListener(
   "wheel",
@@ -511,29 +571,127 @@ canvas.addEventListener(
 // UI Rendering
 // ---------------------------------------------------------------------------
 function renderHUD(): void {
+  const touchOn = isTouchUIActive();
   const rewound = isRewound(state);
-  const prompt = hovered
-    ? `<div class="hud-prompt"><kbd>E</kbd>${hovered.label}</div>`
-    : "";
-  const toast =
+  const showOrient = isPortraitPhone() && !orientDismissed;
+
+  // Keep touch DOM mounted during active multi-touch drags so pointer capture never breaks!
+  const canPatchInPlace =
+    touchOn && mountedHudTouch === true && Boolean(uiRoot.querySelector("#touch-pad"));
+
+  const promptHtml =
+    hovered && !touchOn
+      ? `<div class="hud-prompt"><kbd>E</kbd>${hovered.label}</div>`
+      : "";
+  const toastHtml =
     toastTimer > 0 && toastText ? `<div class="hud-toast">${toastText}</div>` : "";
-  const onboard =
-    !state.movedOnce && !hovered
+  const onboardHtml =
+    !touchOn && !state.movedOnce && !hovered
       ? `<div class="hud-onboard">WASD 移動 · 滑鼠或右鍵拖曳轉視角 · E 互動</div>`
       : "";
-  const silverTag = silverSight
-    ? `<div class="hud-silver-tag">銀光視界</div>`
-    : rewound
-      ? `<div class="hud-silver-tag" style="color:var(--gold)">歷史回溯中 · T 返回</div>`
-      : "";
+  const silverTagHtml =
+    !touchOn && silverSight
+      ? `<div class="hud-silver-tag">銀光視界</div>`
+      : !touchOn && rewound
+        ? `<div class="hud-silver-tag" style="color:var(--gold)">歷史回溯中 · T 返回</div>`
+        : "";
+  const orientHtml = showOrient
+    ? `<div class="orient-banner" role="status"><span>建議橫放手機以獲得最佳體驗</span><button class="orient-close" data-orient-dismiss="1" aria-label="收起提示">✕</button></div>`
+    : "";
+
+  if (canPatchInPlace) {
+    uiRoot.querySelector(".hud-reticle")?.classList.toggle("is-hover", Boolean(hovered));
+    const toastSlot = uiRoot.querySelector("#hud-toast-slot");
+    if (toastSlot) toastSlot.innerHTML = toastHtml;
+    const orientSlot = uiRoot.querySelector("#hud-orient-slot");
+    if (orientSlot) {
+      orientSlot.innerHTML = orientHtml;
+      orientSlot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
+        orientDismissed = true;
+        renderHUD();
+      });
+    }
+    const interactBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='interact']");
+    if (interactBtn) {
+      interactBtn.classList.toggle("is-ready", Boolean(hovered));
+      interactBtn.textContent = hovered ? hovered.label.replace(/^檢視|^閱讀|^操作/, "互動 ") : "互動";
+      interactBtn.disabled = !hovered;
+    }
+    const silverBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='silver']");
+    if (silverBtn) {
+      silverBtn.style.display = state.knowledge.silverSightAwakened ? "" : "none";
+      silverBtn.classList.toggle("is-active", silverSight);
+    }
+    const treeBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='tree']");
+    if (treeBtn) {
+      treeBtn.classList.toggle("is-rewound", rewound);
+    }
+    return;
+  }
+
+  mountedHudTouch = touchOn;
+
+  if (!touchOn) {
+    touchCtrl.detach();
+    uiRoot.innerHTML = `
+      <div class="hud-reticle ${hovered ? "is-hover" : ""}"></div>
+      ${promptHtml}
+      ${toastHtml}
+      ${silverTagHtml}
+      ${onboardHtml}
+      ${orientHtml}
+    `;
+    uiRoot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
+      orientDismissed = true;
+      renderHUD();
+    });
+    return;
+  }
 
   uiRoot.innerHTML = `
+    <div id="touch-pad" class="touch-pad" aria-hidden="true">
+      <div id="joy-base" class="joy-base">
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+    </div>
     <div class="hud-reticle ${hovered ? "is-hover" : ""}"></div>
-    ${prompt}
-    ${toast}
-    ${silverTag}
-    ${onboard}
+    <div id="hud-toast-slot">${toastHtml}</div>
+    <div id="hud-orient-slot">${orientHtml}</div>
+    <div class="touch-utils">
+      <button class="touch-btn touch-util ${silverSight ? "is-active" : ""}" data-touch="silver" style="${state.knowledge.silverSightAwakened ? "" : "display:none"}" aria-label="銀光視界">銀光</button>
+      <button class="touch-btn touch-util ${rewound ? "is-rewound" : ""}" data-touch="tree" aria-label="世界樹">世界樹</button>
+      <button class="touch-btn touch-util" data-touch="journal" aria-label="探索筆記">筆記</button>
+      <button class="touch-btn touch-util" data-touch="menu" aria-label="選單">選單</button>
+    </div>
+    <button class="touch-btn touch-interact ${hovered ? "is-ready" : ""}" data-touch="interact" ${hovered ? "" : "disabled"} aria-label="互動">${hovered ? hovered.label.replace(/^檢視|^閱讀|^操作/, "互動 ") : "互動"}</button>
   `;
+
+  touchCtrl.attach(
+    uiRoot.querySelector("#touch-pad"),
+    uiRoot.querySelector("#joy-base"),
+    uiRoot.querySelector("#joy-knob"),
+  );
+
+  uiRoot.querySelector("[data-touch='interact']")?.addEventListener("click", () => {
+    if (hovered) enterInspect(hovered);
+  });
+  uiRoot.querySelector("[data-touch='silver']")?.addEventListener("click", () => {
+    toggleSilverSight();
+  });
+  uiRoot.querySelector("[data-touch='tree']")?.addEventListener("click", () => {
+    worldTreeView.resetSelection();
+    setMode("tree");
+  });
+  uiRoot.querySelector("[data-touch='journal']")?.addEventListener("click", () => {
+    setMode("journal");
+  });
+  uiRoot.querySelector("[data-touch='menu']")?.addEventListener("click", () => {
+    setMode("menu");
+  });
+  uiRoot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
+    orientDismissed = true;
+    renderHUD();
+  });
 }
 
 function renderInspectUI(): void {
@@ -735,11 +893,35 @@ function renderMenuUI(): void {
         </div>
 
         <div class="menu-section">
+          <div class="menu-section-label">操作與效能設定</div>
+          <div class="menu-row">
+            <span>觸控介面</span>
+            <div class="menu-seg">
+              <button class="btn-ghost ${state.settings.touchMode === "auto" ? "is-selected" : ""}" data-touch-mode="auto">自動</button>
+              <button class="btn-ghost ${state.settings.touchMode === "on" ? "is-selected" : ""}" data-touch-mode="on">開啟</button>
+              <button class="btn-ghost ${state.settings.touchMode === "off" ? "is-selected" : ""}" data-touch-mode="off">關閉</button>
+            </div>
+          </div>
+          <div class="menu-row">
+            <span>視角靈敏度</span>
+            <input type="range" id="sens-slider" min="0.5" max="2.0" step="0.1" value="${state.settings.sensitivity}" />
+            <span id="sens-val">${state.settings.sensitivity.toFixed(1)}×</span>
+          </div>
+          <div class="menu-row">
+            <span>畫質模式</span>
+            <div class="menu-seg">
+              <button class="btn-ghost ${state.settings.quality === "standard" ? "is-selected" : ""}" data-quality="standard">標準</button>
+              <button class="btn-ghost ${state.settings.quality === "smooth" ? "is-selected" : ""}" data-quality="smooth">流暢</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-section">
           <div class="menu-section-label">音效設定</div>
           <div class="menu-row">
             <span>主音量</span>
             <input type="range" id="vol-slider" min="0" max="1" step="0.05" value="${state.settings.volume}" />
-            <span>${Math.round(state.settings.volume * 100)}%</span>
+            <span id="vol-val">${Math.round(state.settings.volume * 100)}%</span>
           </div>
           <div class="menu-row">
             <span>靜音狀態</span>
@@ -777,8 +959,32 @@ function renderMenuUI(): void {
       renderMenuUI();
     });
   });
+  uiRoot.querySelectorAll<HTMLButtonElement>("[data-touch-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.settings.touchMode = btn.getAttribute("data-touch-mode") as "auto" | "on" | "off";
+      applyRuntimeQuality();
+      persist();
+      renderMenuUI();
+    });
+  });
+  uiRoot.querySelector<HTMLInputElement>("#sens-slider")?.addEventListener("input", (e) => {
+    state.settings.sensitivity = Number((e.target as HTMLInputElement).value);
+    const val = uiRoot.querySelector("#sens-val");
+    if (val) val.textContent = `${state.settings.sensitivity.toFixed(1)}×`;
+    persist();
+  });
+  uiRoot.querySelectorAll<HTMLButtonElement>("[data-quality]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.settings.quality = btn.getAttribute("data-quality") as "standard" | "smooth";
+      applyRuntimeQuality();
+      persist();
+      renderMenuUI();
+    });
+  });
   uiRoot.querySelector<HTMLInputElement>("#vol-slider")?.addEventListener("input", (e) => {
     state.settings.volume = Number((e.target as HTMLInputElement).value);
+    const val = uiRoot.querySelector("#vol-val");
+    if (val) val.textContent = `${Math.round(state.settings.volume * 100)}%`;
     setAudioSettings(state.settings.volume, state.settings.muted);
     persist();
   });
@@ -900,6 +1106,7 @@ function detectHoveredInteractable(): InteractableDef | null {
 (window as unknown as { __REWORLD_DEBUG__?: unknown }).__REWORLD_DEBUG__ = {
   getMode: () => mode,
   getSilverSight: () => silverSight,
+  isTouchEnabled: () => isTouchUIActive(),
   getState: () => JSON.parse(JSON.stringify(state)),
   getPlayerPose: () => ({ ...pose }),
   getHoveredId: () => hovered?.id ?? null,

@@ -193,4 +193,33 @@ describe("Complete Mainline Puzzle Flow & Rewind Semantics", () => {
     assert.equal(bad.ok, false);
     assert.equal(store.getItem("reworld.v02.save"), "{broken-json");
   });
+
+  it("loads v0.2.0 saves seamlessly with default touchMode & quality and round-trips v0.2.1 settings", () => {
+    const store = makeMemoryStorage();
+    const legacyV020 = createNewGameState(5000);
+    // Simulate a v0.2.0 save missing touchMode and quality
+    const raw = JSON.parse(JSON.stringify(legacyV020));
+    delete raw.settings.touchMode;
+    delete raw.settings.quality;
+    store.setItem(SAVE_KEY, JSON.stringify(raw));
+
+    const loaded = loadGame(store);
+    assert.equal(loaded.ok, true);
+    if (loaded.ok && loaded.state) {
+      assert.equal(loaded.state.settings.touchMode, "auto");
+      assert.equal(loaded.state.settings.quality, "standard");
+      loaded.state.settings.touchMode = "on";
+      loaded.state.settings.quality = "smooth";
+      loaded.state.settings.sensitivity = 1.6;
+      saveGame(loaded.state, store);
+    }
+
+    const reloaded = loadGame(store);
+    assert.equal(reloaded.ok, true);
+    if (reloaded.ok && reloaded.state) {
+      assert.equal(reloaded.state.settings.touchMode, "on");
+      assert.equal(reloaded.state.settings.quality, "smooth");
+      assert.equal(reloaded.state.settings.sensitivity, 1.6);
+    }
+  });
 });

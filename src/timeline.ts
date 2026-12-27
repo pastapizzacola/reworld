@@ -27,17 +27,21 @@ export class WorldTreeView {
   private panStartX = 0;
   private panStartY = 0;
   private activeContainer: HTMLElement | null = null;
+  private activePointerId: number | null = null;
   private globalsBound = false;
 
-  private readonly onWindowMove = (e: MouseEvent): void => {
+  private readonly onWindowMove = (e: PointerEvent): void => {
     if (!this.dragging || !this.activeContainer) return;
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
     this.panX = this.panStartX + (e.clientX - this.dragStartX);
     this.panY = this.panStartY + (e.clientY - this.dragStartY);
     this.applyTransform(this.activeContainer);
   };
 
-  private readonly onWindowUp = (): void => {
+  private readonly onWindowUp = (e: PointerEvent): void => {
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
     this.dragging = false;
+    this.activePointerId = null;
   };
 
   render(container: HTMLElement, state: GameState, cb: TimelineCallbacks): void {
@@ -225,10 +229,14 @@ export class WorldTreeView {
       const select = (e: Event) => {
         e.stopPropagation();
         const id = el.getAttribute("data-node-id");
-        if (id) {
-          this.selectedNodeId = id;
-          this.render(container, state, cb);
+        if (!id) return;
+        // Tap already-selected historical node to confirm rewind immediately; first tap previews only
+        if (this.selectedNodeId === id && id !== state.activeNodeId) {
+          cb.onConfirmRewind(id);
+          return;
         }
+        this.selectedNodeId = id;
+        this.render(container, state, cb);
       };
       el.addEventListener("click", select);
       el.addEventListener("keydown", (e) => {
@@ -271,19 +279,27 @@ export class WorldTreeView {
         this.zoom = Math.min(2.2, Math.max(0.65, this.zoom + delta));
         this.applyTransform(container);
       });
-      viewport.addEventListener("mousedown", (e) => {
+      viewport.addEventListener("pointerdown", (e) => {
         if ((e.target as HTMLElement).closest("[data-node-id]")) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
         this.dragging = true;
+        this.activePointerId = e.pointerId;
         this.activeContainer = container;
         this.dragStartX = e.clientX;
         this.dragStartY = e.clientY;
         this.panStartX = this.panX;
         this.panStartY = this.panY;
+        try {
+          viewport.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
       });
       if (!this.globalsBound) {
         this.globalsBound = true;
-        window.addEventListener("mousemove", this.onWindowMove);
-        window.addEventListener("mouseup", this.onWindowUp);
+        window.addEventListener("pointermove", this.onWindowMove);
+        window.addEventListener("pointerup", this.onWindowUp);
+        window.addEventListener("pointercancel", this.onWindowUp);
       }
     }
   }

@@ -66,8 +66,27 @@ function ensureAudio(): AudioContext | null {
   return ctx;
 }
 
+let iosBufferUnlocked = false;
+
 export function unlockAudio(): void {
-  ensureAudio();
+  const c = ensureAudio();
+  if (!c) return;
+  if (c.state === "suspended") {
+    void c.resume().catch(() => {});
+  }
+  // iOS Safari requires playing a silent 1-sample buffer inside a user gesture
+  if (!iosBufferUnlocked) {
+    try {
+      const buf = c.createBuffer(1, 1, 22050);
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.connect(c.destination);
+      src.start(0);
+      iosBufferUnlocked = true;
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function setAudioSettings(volume: number, muted: boolean): void {

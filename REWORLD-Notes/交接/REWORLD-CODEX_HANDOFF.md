@@ -14,4 +14,9 @@
 - **未跑項目**：實體 GPU、Safari / Firefox、手機觸控、真人試聽音效與盲玩時長。
 - **下一步**：依 [[REWORLD-我的試玩|我的試玩]] 回饋微調空間引導與提示，並考慮拆分 `src/ui.ts` 與新增 JSON 存檔匯出／匯入。
 
+## v0.2.1 更新摘要（2026-12-28，分支 `mobile-touch`）
+- **新增模組與腳本**：`src/touch.ts`（`TouchController` 多點觸控）、`scripts/serve-lan.mjs`（`npm run serve:lan`）、`tests/touch-e2e.mjs`（`npm run test:touch`）、`.gitignore`、`.github/workflows/deploy-pages.yml`。
+- **設定擴充（相容 `v0.2.0` 存檔）**：`GameSettings` 新增 `touchMode: "auto" | "on" | "off"` 與 `quality: "standard" | "smooth"`。
+- **已跑驗證**：單元測試 4/4、建置與單檔 `REWORLD-v0.2.1.html`（605 KB）、區網自測 `SELF_TEST_OK`、觸控 E2E（6 張截圖，零錯誤零 404）與 `release-check.mjs` 全數通過。
+
 交付同步更新 [[REWORLD-本次交付|本次交付]]、[[REWORLD-版本與進度|版本與進度]]、[[REWORLD-驗收清單|驗收清單]]。

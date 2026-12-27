@@ -1,0 +1,3 @@
+PASS: dist/ HTTP (0 errors, 0 external requests)
+PASS: REWORLD-v0.2.1.html HTTP (0 errors, 0 external requests)
+PASS: REWORLD-v0.2.1.html file:// (0 errors, 0 external requests)

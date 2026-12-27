@@ -39,6 +39,9 @@ export class PlayerController {
   private lastX = 0;
   private lastY = 0;
   private stepAccum = 0;
+  private virtualForward = 0;
+  private virtualStrafe = 0;
+  private virtualSprint = false;
 
   constructor(
     private readonly stage: HTMLElement,
@@ -81,7 +84,21 @@ export class PlayerController {
   readonly clearInputs = (): void => {
     this.keys.clear();
     this.rmbDragging = false;
+    this.virtualForward = 0;
+    this.virtualStrafe = 0;
+    this.virtualSprint = false;
   };
+
+  addLookDelta(yawDelta: number, pitchDelta: number): void {
+    this.pendingYawDelta += yawDelta;
+    this.pendingPitchDelta += pitchDelta;
+  }
+
+  setVirtualMove(forward: number, strafe: number, sprint: boolean): void {
+    this.virtualForward = Math.max(-1, Math.min(1, forward));
+    this.virtualStrafe = Math.max(-1, Math.min(1, strafe));
+    this.virtualSprint = sprint;
+  }
 
   requestPointerLockSafe(): void {
     try {
@@ -203,19 +220,24 @@ export class PlayerController {
     if (this.keys.has("ArrowDown")) pose.pitch -= ARROW_TURN_SPEED * 0.72 * dt;
     pose.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pose.pitch));
 
-    // WASD horizontal movement relative to yaw (yaw = 0 looks toward -Z)
-    let forward = 0;
-    let strafe = 0;
+    // WASD horizontal movement + virtual joystick vector relative to yaw (yaw = 0 looks toward -Z)
+    let forward = this.virtualForward;
+    let strafe = this.virtualStrafe;
     if (this.keys.has("KeyW")) forward += 1;
     if (this.keys.has("KeyS")) forward -= 1;
     if (this.keys.has("KeyD")) strafe += 1;
     if (this.keys.has("KeyA")) strafe -= 1;
 
-    if (forward !== 0 || strafe !== 0) {
+    if (Math.abs(forward) > 0.01 || Math.abs(strafe) > 0.01) {
       const len = Math.hypot(forward, strafe);
-      forward /= len;
-      strafe /= len;
-      const sprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
+      if (len > 1) {
+        forward /= len;
+        strafe /= len;
+      }
+      const sprint =
+        this.virtualSprint ||
+        this.keys.has("ShiftLeft") ||
+        this.keys.has("ShiftRight");
       const speed = sprint ? SPRINT_SPEED : WALK_SPEED;
 
       const sinY = Math.sin(pose.yaw);

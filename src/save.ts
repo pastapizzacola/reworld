@@ -237,6 +237,11 @@ export function loadGame(
         sensitivity: isNum(rawSet.sensitivity)
           ? Math.min(2, Math.max(0.5, rawSet.sensitivity))
           : 1.0,
+        touchMode:
+          rawSet.touchMode === "on" || rawSet.touchMode === "off"
+            ? rawSet.touchMode
+            : "auto",
+        quality: rawSet.quality === "smooth" ? "smooth" : "standard",
       },
       hintTiersUsed: rawHints,
       playTimeSec: isNum(parsed.playTimeSec) ? Math.max(0, parsed.playTimeSec) : 0,

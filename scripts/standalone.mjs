@@ -39,7 +39,7 @@ const out = html
   .replace(cssMatches[0][0], () => `<style>${cssCode}</style>`)
   .replace(scriptMatches[0][0], () => `<script type="module">${jsCode}</script>`);
 
-writeFileSync("REWORLD-v0.2.0.html", licenseNote + out, "utf8");
+writeFileSync("REWORLD-v0.2.1.html", licenseNote + out, "utf8");
 console.log(
-  `Packaged REWORLD-v0.2.0.html (${Math.round((licenseNote.length + out.length) / 1024)} KB)`,
+  `Packaged REWORLD-v0.2.1.html (${Math.round((licenseNote.length + out.length) / 1024)} KB)`,
 );
