@@ -7,7 +7,7 @@ import { extname, join, resolve } from "node:path";
 import { launchBrowser } from "./browser.mjs";
 
 const DIST = resolve("dist");
-const OUT = resolve("evidence/v0.2.1");
+const OUT = resolve("evidence/v0.2.2");
 mkdirSync(OUT, { recursive: true });
 
 const MIME = {
@@ -135,8 +135,19 @@ try {
   for (const b of btnSizes) {
     assert.ok(b.w >= 44 && b.h >= 44, `Touch button ${b.label} too small: ${b.w}x${b.h}`);
   }
+  // Verify inline Web App Manifest exists with standalone + landscape
+  const manifestData = await page.evaluate(() => {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return null;
+    const href = link.getAttribute("href") || "";
+    if (!href.startsWith("data:application/manifest+json,")) return { raw: href };
+    return JSON.parse(decodeURIComponent(href.slice("data:application/manifest+json,".length)));
+  });
+  assert.ok(manifestData && manifestData.display === "standalone" && manifestData.orientation === "landscape", "Inline Web App Manifest must specify standalone + landscape");
+  const fsTouchBtn = page.locator("[data-touch='fullscreen']");
+  assert.equal(await fsTouchBtn.isVisible(), true, "Fullscreen button must appear in touch HUD");
   await page.screenshot({ path: join(OUT, "01-phone-landscape-hud.png") });
-  note(`PASS: Touch HUD auto-active, all ${btnSizes.length} buttons >=44x44px [01 captured]`);
+  note(`PASS: Touch HUD auto-active, all ${btnSizes.length} buttons >=44x44px, manifest & fullscreen button ok [01 captured]`);
 
   // Verify Left Virtual Joystick movement + auto-sprint past 85% radius
   const pose0 = await page.evaluate(() => window.__REWORLD_DEBUG__.getPlayerPose());
@@ -284,9 +295,70 @@ try {
   await tPage.tap("[data-quality='smooth']");
   st = await tPage.evaluate(() => window.__REWORLD_DEBUG__.getState());
   assert.equal(st.settings.quality, "smooth", "Quality toggle must persist in settings");
+  assert.equal(await tPage.locator("[data-menu='fullscreen']").isVisible(), true, "Menu must include fullscreen button");
   await tPage.screenshot({ path: join(OUT, "06-tablet-landscape-hud.png") });
-  note("PASS: Tablet 1024x768 menu touchMode & quality toggles verified [06 captured]");
+  note("PASS: Tablet 1024x768 menu touchMode, quality & fullscreen button verified [06 captured]");
   await tCtx.close();
+
+  // ------------------------------------------------------------------
+  // 4. Simulated iOS Safari (no Fullscreen API) + Desktop FS Button + Resize
+  // ------------------------------------------------------------------
+  const iosCtx = await browser.newContext({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const iosPage = await iosCtx.newPage();
+  await iosPage.addInitScript(() => {
+    Object.defineProperty(document, "fullscreenEnabled", { get: () => false, configurable: true });
+    Object.defineProperty(document, "webkitFullscreenEnabled", { get: () => false, configurable: true });
+    document.addEventListener("DOMContentLoaded", () => {
+      Object.defineProperty(document.documentElement, "requestFullscreen", { value: undefined, configurable: true });
+      Object.defineProperty(document.documentElement, "webkitRequestFullscreen", { value: undefined, configurable: true });
+    });
+  });
+  iosPage.on("pageerror", (e) => errors.push(`IOS_PAGEERROR: ${e.message}`));
+  iosPage.on("console", (m) => {
+    if (m.type() === "error") errors.push(`IOS_CONSOLE: ${m.text()}`);
+  });
+  await iosPage.goto(url, { waitUntil: "domcontentloaded" });
+  await iosPage.waitForTimeout(900);
+  await iosPage.click("[data-title='start']");
+  await iosPage.waitForTimeout(450);
+  await iosPage.tap("[data-touch='fullscreen']");
+  await iosPage.waitForTimeout(250);
+  const iosBanner = iosPage.locator(".ios-fs-banner");
+  assert.equal(await iosBanner.isVisible(), true, "iOS fallback banner must appear when Fullscreen API is unavailable");
+  const bannerTxt = await iosBanner.innerText();
+  assert.ok(bannerTxt.includes("iOS 請點瀏覽器分享 → 加入主畫面，即可全螢幕遊玩"), `Unexpected iOS banner text: ${bannerTxt}`);
+  await iosPage.screenshot({ path: join(OUT, "07-ios-fullscreen-hint.png") });
+  await iosPage.tap("[data-ios-hint-close='1']");
+  assert.equal(await iosBanner.count(), 0, "iOS fallback banner must close cleanly");
+  // Verify canvas resizes proportionally on viewport change
+  await iosPage.setViewportSize({ width: 932, height: 430 });
+  await iosPage.waitForTimeout(200);
+  const cDims = await iosPage.evaluate(() => {
+    const c = document.getElementById("world-canvas");
+    return { w: c.width, h: c.height };
+  });
+  assert.ok(cDims.w > cDims.h && Math.abs(cDims.w / cDims.h - 932 / 430) < 0.05, `Canvas aspect mismatch: ${cDims.w}x${cDims.h}`);
+  note("PASS: iOS Safari fallback banner & resize aspect verified [07 captured]");
+  await iosCtx.close();
+
+  // Quick desktop fullscreen button presence check (1366x768, no touch)
+  const dCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, hasTouch: false });
+  const dPage = await dCtx.newPage();
+  dPage.on("pageerror", (e) => errors.push(`DESK_PAGEERROR: ${e.message}`));
+  dPage.on("console", (m) => {
+    if (m.type() === "error") errors.push(`DESK_CONSOLE: ${m.text()}`);
+  });
+  await dPage.goto(url, { waitUntil: "domcontentloaded" });
+  await dPage.waitForTimeout(800);
+  await dPage.click("[data-title='start']");
+  await dPage.waitForTimeout(400);
+  assert.equal(await dPage.locator("[data-action='fullscreen']").isVisible(), true, "Desktop HUD must show top-right fullscreen button");
+  note("PASS: Desktop HUD top-right fullscreen button verified");
+  await dCtx.close();
 
   assert.equal(errors.length, 0, `Errors detected:\n${errors.join("\n")}`);
   note("PASS: Zero console errors, zero pageerrors, zero HTTP 404s!");

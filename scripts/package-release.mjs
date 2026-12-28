@@ -22,14 +22,14 @@ if (existsSync(STAGE)) rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(RELEASE, { recursive: true });
 mkdirSync(STAGE, { recursive: true });
 
-const INCLUDE_DIRS = ["src", "scripts", "tests", "dist", "evidence/v0.2.0", "evidence/v0.2.1", "REWORLD-Notes"];
+const INCLUDE_DIRS = ["src", "scripts", "tests", "dist", "evidence/v0.2.0", "evidence/v0.2.1", "evidence/v0.2.2", "REWORLD-Notes"];
 const INCLUDE_FILES = [
   "index.html",
   "package.json",
   "package-lock.json",
   "tsconfig.json",
   "vite.config.ts",
-  "REWORLD-v0.2.1.html",
+  "REWORLD-v0.2.2.html",
   "README.md",
   "CHANGELOG.md",
   "HANDOFF.md",
@@ -103,11 +103,11 @@ const psZip = (srcDir, zipPath, includeRootDir = false) => {
 };
 
 // 1. Main release archive (contents of stage at zip root)
-psZip(STAGE, join(RELEASE, "REWORLD-v0.2.1.zip"), false);
+psZip(STAGE, join(RELEASE, "REWORLD-v0.2.2.zip"), false);
 // 2. Obsidian-only archive (preserving REWORLD-Notes/ root folder)
-psZip(join(STAGE, "REWORLD-Notes"), join(RELEASE, "REWORLD-v0.2.1-Obsidian.zip"), true);
+psZip(join(STAGE, "REWORLD-Notes"), join(RELEASE, "REWORLD-v0.2.2-Obsidian.zip"), true);
 // 3. Standalone HTML + key handoff doc copies
-cpSync(join(ROOT, "REWORLD-v0.2.1.html"), join(RELEASE, "REWORLD-v0.2.1.html"));
+cpSync(join(ROOT, "REWORLD-v0.2.2.html"), join(RELEASE, "REWORLD-v0.2.2.html"));
 cpSync(join(ROOT, "HANDOFF.md"), join(RELEASE, "HANDOFF.md"));
 cpSync(join(ROOT, "CODEX_HANDOFF.md"), join(RELEASE, "CODEX_HANDOFF.md"));
 cpSync(join(ROOT, "TEST_REPORT.md"), join(RELEASE, "TEST_REPORT.md"));

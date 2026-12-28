@@ -23,6 +23,13 @@
 - [x] `npm run serve:lan -- --self-test` 成功綁定 `0.0.0.0` 並輸出區網 IPv4 網址。（`evidence/v0.2.1/lan-check.txt`）
 - [x] 零 `console.error`、零 `pageerror`、零 HTTP 404、`dist/` + `REWORLD-v0.2.1.html` + `file://` 全過。（`evidence/v0.2.1/release-check.txt`）
 
+## v0.2.2 全螢幕切換與 Manifest 驗證（2026-12-28）
+
+- [x] Fullscreen API 標準＋`webkit` 前綴與橫向鎖定失敗靜默容錯單元測試通過。（`evidence/v0.2.2/unit.txt` 7/7 通過）
+- [x] 桌機、觸控右上角與 `Esc` 選單皆顯示「全螢幕 / 退出全螢幕」按鈕，內嵌 data URI Manifest（`standalone` + `landscape`）驗證存在。（`evidence/v0.2.2/touch-e2e.txt`）
+- [x] 模擬 iOS Safari 無 Fullscreen API 時點擊不報錯，正常顯示與關閉「加入主畫面」引導提示，視窗調整比例正確。（`evidence/v0.2.2/touch-e2e.txt`、`07-ios-fullscreen-hint.png`）
+- [x] `dist/` HTTP、`REWORLD-v0.2.2.html` HTTP 與 `file://` 全過，零錯誤零 404。（`evidence/v0.2.2/release-check.txt`）
+
 ## 尚未驗證（需真人／實體裝置）
 
 - [ ] 實體 GPU 幀率、Pointer Lock 實際滑鼠手感與右鍵長拖曳體感。

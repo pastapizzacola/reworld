@@ -1,0 +1,14 @@
+Browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+URL: http://127.0.0.1:5307/
+[02] Portrait phone orientation hint captured
+PASS: Touch HUD auto-active, all 5 buttons >=44x44px, manifest & fullscreen button ok [01 captured]
+PASS: Virtual joystick moved 1.85m with auto-sprint active
+PASS: Right-half drag look rotated yaw (0.00 -> 0.34)
+PASS: Simultaneous multi-touch moved 1.09m & turned 0.25rad
+PASS: Single-finger touch rotated Sundial without moving camera [03 captured]
+PASS: World Tree touch swipe pan works [04 captured]
+PASS: Mobile Journal layout & input hotkey isolation verified [05 captured]
+PASS: Tablet 1024x768 menu touchMode, quality & fullscreen button verified [06 captured]
+PASS: iOS Safari fallback banner & resize aspect verified [07 captured]
+PASS: Desktop HUD top-right fullscreen button verified
+PASS: Zero console errors, zero pageerrors, zero HTTP 404s!

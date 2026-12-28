@@ -19,4 +19,8 @@
 - **設定擴充（相容 `v0.2.0` 存檔）**：`GameSettings` 新增 `touchMode: "auto" | "on" | "off"` 與 `quality: "standard" | "smooth"`。
 - **已跑驗證**：單元測試 4/4、建置與單檔 `REWORLD-v0.2.1.html`（605 KB）、區網自測 `SELF_TEST_OK`、觸控 E2E（6 張截圖，零錯誤零 404）與 `release-check.mjs` 全數通過。
 
+## v0.2.2 更新摘要（2026-12-28，分支 `mobile-touch`）
+- **新增模組與設定**：`src/fullscreen.ts`（標準＋`webkit` Fullscreen API、靜默橫向鎖定、iOS 降級引導）、`index.html` 內嵌 data URI Web App Manifest（`standalone` + `landscape`）、`src/scene/renderer.ts` 監聽 `fullscreenchange` / `webkitfullscreenchange` 即時重算畫布尺寸。
+- **已跑驗證**：單元測試 7/7、建置與單檔 `REWORLD-v0.2.2.html`（609 KB）、觸控＋全螢幕＋iOS 降級 E2E（7 張截圖，零錯誤零 404）與 `release-check.mjs` 全過。
+
 交付同步更新 [[REWORLD-本次交付|本次交付]]、[[REWORLD-版本與進度|版本與進度]]、[[REWORLD-驗收清單|驗收清單]]。

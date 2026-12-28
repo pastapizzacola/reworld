@@ -3,10 +3,10 @@
 本文件專為下一位接手開發的模型或工程師撰寫。在不讀取歷史對話的前提下，可依本文件完整理解架構、狀態機、存檔契約與測試方式。
 
 ## 1. 版本基線與檢查點
-- **當前版本**：`v0.2.1`（`mobile-touch` 分支，手機／平板觸控支援）；桌機基線 `v0.2.0` 位於 `main` 分支（tag `v0.2.0` / `v0.2.1`）
+- **當前版本**：`v0.2.2`（`mobile-touch` 分支，含觸控＋全螢幕＋內嵌 Web App Manifest）；桌機基線 `v0.2.0` 位於 `main` 分支（tag `v0.2.0` / `v0.2.1` / `v0.2.2`）
 - **開發目錄**：`d:\REWORLD\REWORLD-new\`
 - **唯讀參考目錄**：`d:\REWORLD\REWORLD-v0.1.2-ref\`（禁止修改）
-- **發布封存**：`d:\REWORLD\REWORLD-new\_release\REWORLD-v0.2.1.zip`（並保留 `REWORLD-v0.2.0.zip`）
+- **發布封存**：`d:\REWORLD\REWORLD-new\_release\REWORLD-v0.2.2.zip`（並保留 `v0.2.0` / `v0.2.1` 封存）
 - **專案環境**：Windows 11、Node.js `v22.14.0`、npm `10.9.2`、Microsoft Edge `159.0.4402.78`、Three.js `^0.180.0`、Vite `^6.2.0`（鎖定 `6.4.6`）、TypeScript `^5.8.0`、`playwright-core ^1.50.0`
 
 > **本機環境備忘**：開發機裝有 Avast Web/Mail Shield SSL 攔截，因此在此機器上執行 `npm install` / `npm ci` 時若遇到 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`，需透過 `NODE_EXTRA_CA_CERTS` 指向匯出的 Windows 信任根憑證 PEM。Vite 設定含 `resolve: { preserveSymlinks: true }` 以避免 Windows 沙箱的 `EPERM: realpath`。
@@ -29,6 +29,7 @@
 | `src/journal.ts` | 探索筆記（`J`）：發現紀錄（待查／已驗證／事實）、古代文字（玩家自填推測與已驗證對照）、自由筆記 |
 | `src/style.css` | 全域極簡深藍銀色系樣式（`#080F1B` / `#141E2B` / `#E8EDF2` / `#9AA9B9` / `#DCEBFF` / `#A9D8FF` / `#DCC18A`） |
 | `src/main.ts` | 遊戲主迴圈、模式狀態機、觀察模式直接拖曳與滾輪縮放、HUD、設定選單、結局與唯讀除錯介面 `window.__REWORLD_DEBUG__` |
+| `src/fullscreen.ts` | （v0.2.2）Fullscreen API 封裝（標準＋`webkit`）、觸控裝置靜默橫向鎖定、iOS Safari 降級引導與事件訂閱 |
 | `src/touch.ts` | （v0.2.1）`TouchController`：左半浮動虛擬搖桿（推到底自動奔跑）＋右半拖曳轉視角，支援真正多點觸控與安全區限制 |
 | `scripts/serve-lan.mjs` | （v0.2.1）區網試玩伺服器，綁定 `0.0.0.0` 服務 `dist/` 並列印 IPv4 網址 |
 | `tests/touch-e2e.mjs` | （v0.2.1）手機／平板觸控模擬 E2E 與 6 張實機版面截圖（`evidence/v0.2.1/`） |

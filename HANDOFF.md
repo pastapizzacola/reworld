@@ -3,11 +3,11 @@
 本文件說明 `v0.2.0` 的交付成果、已知限制與後續路線。技術細節請參閱 [CODEX_HANDOFF.md](CODEX_HANDOFF.md)，實測數據請參閱 [TEST_REPORT.md](TEST_REPORT.md)，設計規劃請參閱 [GAME_DESIGN.md](GAME_DESIGN.md)。
 
 ## 目前狀態
-- **版本**：`v0.2.1`（`mobile-touch` 分支，手機／平板觸控支援）；桌機穩定版 `v0.2.0` 位於 `main` 分支
+- **版本**：`v0.2.2`（`mobile-touch` 分支，觸控＋全螢幕＋內嵌 Manifest）；桌機穩定版 `v0.2.0` 位於 `main` 分支
 - **交付位置**：`REWORLD-new/_release/`
-  - `REWORLD-v0.2.1.zip` / `REWORLD-v0.2.0.zip`（完整專案、原始碼、`dist/`、單檔 HTML、`REWORLD-Notes/` 與 `SHA256SUMS`）
-  - `REWORLD-v0.2.1-Obsidian.zip` / `REWORLD-v0.2.0-Obsidian.zip`
-  - `REWORLD-v0.2.1.html`（605 KB 離線單檔版）與 `REWORLD-v0.2.0.html`（597 KB）
+  - `REWORLD-v0.2.2.zip` / `REWORLD-v0.2.1.zip` / `REWORLD-v0.2.0.zip`
+  - `REWORLD-v0.2.2-Obsidian.zip`
+  - `REWORLD-v0.2.2.html`（609 KB 離線單檔版）
   - `HANDOFF.md`、`CODEX_HANDOFF.md`、`TEST_REPORT.md` 副本
 - **舊版保護**：`REWORLD-v0.1.2-ref/` 維持唯讀未改動；新版存檔鍵 `reworld.v02.save` 與 `reworld.v01*` 完全隔離。
 

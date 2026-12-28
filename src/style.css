@@ -262,12 +262,66 @@ textarea {
 
 .hud-silver-tag {
   position: absolute;
-  right: 22px;
-  top: 22px;
+  right: calc(20px + env(safe-area-inset-right, 0px));
+  top: calc(58px + env(safe-area-inset-top, 0px));
   font-size: 12px;
   letter-spacing: 0.14em;
   color: var(--silver);
   opacity: 0.85;
+}
+
+.hud-fs-btn {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  z-index: 4;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  min-height: 34px;
+  padding: 6px 12px;
+  color: var(--ink-primary);
+  background: rgba(8, 15, 27, 0.56);
+  border: 1px solid rgba(220, 235, 255, 0.24);
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0.8;
+  transition: opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-fs-btn:hover,
+.hud-fs-btn.is-active {
+  opacity: 1;
+  border-color: rgba(220, 235, 255, 0.55);
+  background: rgba(20, 30, 43, 0.85);
+}
+
+.ios-fs-banner {
+  position: absolute;
+  left: 50%;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 92vw;
+  padding: 9px 14px;
+  border-radius: 20px;
+  background: rgba(8, 15, 27, 0.92);
+  border: 1px solid rgba(169, 216, 255, 0.45);
+  color: var(--silver);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+
+.ios-fs-banner.in-menu {
+  position: static;
+  transform: none;
+  margin-top: 10px;
+  border-radius: 4px;
+  justify-content: space-between;
 }
 
 /* ------------------------------------------------------------------ */

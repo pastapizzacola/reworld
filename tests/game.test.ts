@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import {
+  isFullscreenActive,
+  isFullscreenSupported,
+  toggleFullscreen,
+} from "../src/fullscreen";
 import { GLYPH_DEFS, GLYPH_ORDER, mirrorPairOf } from "../src/glyphs";
 import {
   PUZZLE1_SUNDIAL_TARGET,
@@ -221,5 +226,78 @@ describe("Complete Mainline Puzzle Flow & Rewind Semantics", () => {
       assert.equal(reloaded.state.settings.quality, "smooth");
       assert.equal(reloaded.state.settings.sensitivity, 1.6);
     }
+  });
+});
+
+describe("Fullscreen API Helper & iOS Fallback", () => {
+  it("enters/exits standard fullscreen and silently tolerates rejected orientation lock", async () => {
+    let lockCalledWith = "";
+    const fakeState = {
+      fullscreenElement: null as Element | null,
+      fullscreenEnabled: true,
+      documentElement: {
+        async requestFullscreen() {
+          fakeState.fullscreenElement = {} as Element;
+        },
+      },
+      async exitFullscreen() {
+        fakeState.fullscreenElement = null;
+      },
+    };
+    const fakeDoc = fakeState as unknown as Document;
+
+    const fakeScreen = {
+      orientation: {
+        async lock(dir: string) {
+          lockCalledWith = dir;
+          throw new Error("orientation lock denied");
+        },
+      },
+    };
+
+    assert.equal(isFullscreenSupported(fakeDoc), true);
+    const enter = await toggleFullscreen({ isTouch: true, doc: fakeDoc, screenObj: fakeScreen });
+    assert.deepEqual(enter, { ok: true, active: true, iosFallback: false });
+    assert.equal(lockCalledWith, "landscape");
+    assert.equal(isFullscreenActive(fakeDoc), true);
+
+    const exit = await toggleFullscreen({ isTouch: true, doc: fakeDoc, screenObj: fakeScreen });
+    assert.deepEqual(exit, { ok: true, active: false, iosFallback: false });
+    assert.equal(isFullscreenActive(fakeDoc), false);
+  });
+
+  it("supports webkit prefix fallback cleanly", async () => {
+    const fakeState = {
+      webkitFullscreenElement: null as Element | null,
+      webkitFullscreenEnabled: true,
+      documentElement: {
+        async webkitRequestFullscreen() {
+          fakeState.webkitFullscreenElement = {} as Element;
+        },
+      },
+      async webkitExitFullscreen() {
+        fakeState.webkitFullscreenElement = null;
+      },
+    };
+    const fakeDoc = fakeState as unknown as Document;
+
+    assert.equal(isFullscreenSupported(fakeDoc), true);
+    const enter = await toggleFullscreen({ isTouch: false, doc: fakeDoc });
+    assert.deepEqual(enter, { ok: true, active: true, iosFallback: false });
+    const exit = await toggleFullscreen({ isTouch: false, doc: fakeDoc });
+    assert.deepEqual(exit, { ok: true, active: false, iosFallback: false });
+  });
+
+  it("returns iosFallback without throwing when Fullscreen API is unavailable", async () => {
+    const iosDoc = {
+      fullscreenElement: null,
+      fullscreenEnabled: false,
+      webkitFullscreenEnabled: false,
+      documentElement: {},
+    } as unknown as Document;
+
+    assert.equal(isFullscreenSupported(iosDoc), false);
+    const res = await toggleFullscreen({ isTouch: true, doc: iosDoc });
+    assert.deepEqual(res, { ok: false, active: false, iosFallback: true });
   });
 });

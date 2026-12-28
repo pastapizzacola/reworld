@@ -1,9 +1,9 @@
 # RE:WORLD　專案首頁
 
-**v0.2.1　主世界線原型（含手機／平板觸控支援）**　｜　已完成開發與觸控模擬實測
+**v0.2.2　主世界線原型（觸控＋全螢幕＋類 App Manifest）**　｜　已完成開發與自動化實測
 
 > [!abstract] 今天只看這裡
-> `v0.2.1`（`mobile-touch` 分支）新增手機／平板多點觸控（左半虛擬搖桿＋右半拖曳轉視角）、機關與世界樹 Pointer Events 觸控適配、畫質／靈敏度設定、iOS 音效解鎖與 `npm run serve:lan` 區網試玩。桌機穩定版 `v0.2.0` 維持於 `main` 分支。
+> `v0.2.2`（`mobile-touch` 分支）新增桌機／觸控／選單全螢幕切換、iOS Safari 加入主畫面引導與內嵌 Web App Manifest，單檔 HTML 與 GitHub Pages 皆支援類 App 全螢幕體驗。桌機穩定版 `v0.2.0` 維持於 `main` 分支。
 
 ## 目前可以玩什麼
 

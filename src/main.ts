@@ -11,6 +11,12 @@ import {
   setAudioSettings,
   unlockAudio,
 } from "./audio";
+import {
+  IOS_FULLSCREEN_HINT,
+  isFullscreenActive,
+  onFullscreenChange,
+  toggleFullscreen,
+} from "./fullscreen";
 import { GLYPH_DEFS, glyphByIndex, renderGlyphSVG } from "./glyphs";
 import { JournalView } from "./journal";
 import { PlayerController, isTypingInField } from "./player";
@@ -82,6 +88,7 @@ let toastTimer = 0;
 let hintTierShown = 0;
 let showControlsHelp = false;
 let orientDismissed = false;
+let iosHintVisible = false;
 let readonlySave = !loaded.ok;
 let autoSaveTimer = 0;
 let mountedHudTouch: boolean | null = null;
@@ -179,6 +186,29 @@ window.addEventListener("orientationchange", () => {
 });
 window.addEventListener("resize", () => {
   if (mode === "explore") renderHUD();
+});
+
+async function handleToggleFullscreen(): Promise<void> {
+  unlockAudio();
+  const res = await toggleFullscreen({ isTouch: isTouchUIActive() });
+  if (res.iosFallback) {
+    iosHintVisible = true;
+    renderUI();
+    return;
+  }
+  iosHintVisible = false;
+  applyRuntimeQuality();
+  renderUI();
+}
+
+onFullscreenChange(() => {
+  if (isFullscreenActive()) {
+    iosHintVisible = false;
+  }
+  applyRuntimeQuality();
+  if (mode === "explore" || mode === "menu") {
+    renderUI();
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -573,6 +603,8 @@ canvas.addEventListener(
 function renderHUD(): void {
   const touchOn = isTouchUIActive();
   const rewound = isRewound(state);
+  const fsActive = isFullscreenActive();
+  const fsLabel = fsActive ? "退出全螢幕" : "全螢幕";
   const showOrient = isPortraitPhone() && !orientDismissed;
 
   // Keep touch DOM mounted during active multi-touch drags so pointer capture never breaks!
@@ -598,19 +630,30 @@ function renderHUD(): void {
   const orientHtml = showOrient
     ? `<div class="orient-banner" role="status"><span>建議橫放手機以獲得最佳體驗</span><button class="orient-close" data-orient-dismiss="1" aria-label="收起提示">✕</button></div>`
     : "";
+  const iosHintHtml = iosHintVisible
+    ? `<div class="ios-fs-banner" role="status"><span>${IOS_FULLSCREEN_HINT}</span><button class="orient-close" data-ios-hint-close="1" aria-label="關閉提示">✕</button></div>`
+    : "";
+
+  const bindBanners = () => {
+    uiRoot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
+      orientDismissed = true;
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-ios-hint-close]")?.addEventListener("click", () => {
+      iosHintVisible = false;
+      renderHUD();
+    });
+  };
 
   if (canPatchInPlace) {
     uiRoot.querySelector(".hud-reticle")?.classList.toggle("is-hover", Boolean(hovered));
     const toastSlot = uiRoot.querySelector("#hud-toast-slot");
     if (toastSlot) toastSlot.innerHTML = toastHtml;
     const orientSlot = uiRoot.querySelector("#hud-orient-slot");
-    if (orientSlot) {
-      orientSlot.innerHTML = orientHtml;
-      orientSlot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
-        orientDismissed = true;
-        renderHUD();
-      });
-    }
+    if (orientSlot) orientSlot.innerHTML = orientHtml;
+    const iosSlot = uiRoot.querySelector("#hud-ios-slot");
+    if (iosSlot) iosSlot.innerHTML = iosHintHtml;
+    bindBanners();
     const interactBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='interact']");
     if (interactBtn) {
       interactBtn.classList.toggle("is-ready", Boolean(hovered));
@@ -626,6 +669,11 @@ function renderHUD(): void {
     if (treeBtn) {
       treeBtn.classList.toggle("is-rewound", rewound);
     }
+    const fsBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='fullscreen']");
+    if (fsBtn) {
+      fsBtn.textContent = fsLabel;
+      fsBtn.classList.toggle("is-active", fsActive);
+    }
     return;
   }
 
@@ -635,16 +683,18 @@ function renderHUD(): void {
     touchCtrl.detach();
     uiRoot.innerHTML = `
       <div class="hud-reticle ${hovered ? "is-hover" : ""}"></div>
+      <button class="hud-fs-btn ${fsActive ? "is-active" : ""}" data-action="fullscreen" aria-label="${fsLabel}">${fsLabel}</button>
       ${promptHtml}
       ${toastHtml}
       ${silverTagHtml}
       ${onboardHtml}
       ${orientHtml}
+      ${iosHintHtml}
     `;
-    uiRoot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
-      orientDismissed = true;
-      renderHUD();
+    uiRoot.querySelector("[data-action='fullscreen']")?.addEventListener("click", () => {
+      void handleToggleFullscreen();
     });
+    bindBanners();
     return;
   }
 
@@ -657,10 +707,12 @@ function renderHUD(): void {
     <div class="hud-reticle ${hovered ? "is-hover" : ""}"></div>
     <div id="hud-toast-slot">${toastHtml}</div>
     <div id="hud-orient-slot">${orientHtml}</div>
+    <div id="hud-ios-slot">${iosHintHtml}</div>
     <div class="touch-utils">
       <button class="touch-btn touch-util ${silverSight ? "is-active" : ""}" data-touch="silver" style="${state.knowledge.silverSightAwakened ? "" : "display:none"}" aria-label="銀光視界">銀光</button>
       <button class="touch-btn touch-util ${rewound ? "is-rewound" : ""}" data-touch="tree" aria-label="世界樹">世界樹</button>
       <button class="touch-btn touch-util" data-touch="journal" aria-label="探索筆記">筆記</button>
+      <button class="touch-btn touch-util ${fsActive ? "is-active" : ""}" data-touch="fullscreen" aria-label="${fsLabel}">${fsLabel}</button>
       <button class="touch-btn touch-util" data-touch="menu" aria-label="選單">選單</button>
     </div>
     <button class="touch-btn touch-interact ${hovered ? "is-ready" : ""}" data-touch="interact" ${hovered ? "" : "disabled"} aria-label="互動">${hovered ? hovered.label.replace(/^檢視|^閱讀|^操作/, "互動 ") : "互動"}</button>
@@ -685,13 +737,13 @@ function renderHUD(): void {
   uiRoot.querySelector("[data-touch='journal']")?.addEventListener("click", () => {
     setMode("journal");
   });
+  uiRoot.querySelector("[data-touch='fullscreen']")?.addEventListener("click", () => {
+    void handleToggleFullscreen();
+  });
   uiRoot.querySelector("[data-touch='menu']")?.addEventListener("click", () => {
     setMode("menu");
   });
-  uiRoot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
-    orientDismissed = true;
-    renderHUD();
-  });
+  bindBanners();
 }
 
 function renderInspectUI(): void {
@@ -914,7 +966,16 @@ function renderMenuUI(): void {
               <button class="btn-ghost ${state.settings.quality === "smooth" ? "is-selected" : ""}" data-quality="smooth">流暢</button>
             </div>
           </div>
+          <div class="menu-row">
+            <span>顯示模式</span>
+            <button class="btn-ghost" data-menu="fullscreen">${isFullscreenActive() ? "退出全螢幕" : "進入全螢幕"}</button>
+          </div>
         </div>
+        ${
+          iosHintVisible
+            ? `<div class="ios-fs-banner in-menu" role="status"><span>${IOS_FULLSCREEN_HINT}</span><button class="orient-close" data-ios-hint-close="1" aria-label="關閉提示">✕</button></div>`
+            : ""
+        }
 
         <div class="menu-section">
           <div class="menu-section-label">音效設定</div>
@@ -980,6 +1041,13 @@ function renderMenuUI(): void {
       persist();
       renderMenuUI();
     });
+  });
+  uiRoot.querySelector("[data-menu='fullscreen']")?.addEventListener("click", () => {
+    void handleToggleFullscreen();
+  });
+  uiRoot.querySelector("[data-ios-hint-close]")?.addEventListener("click", () => {
+    iosHintVisible = false;
+    renderMenuUI();
   });
   uiRoot.querySelector<HTMLInputElement>("#vol-slider")?.addEventListener("input", (e) => {
     state.settings.volume = Number((e.target as HTMLInputElement).value);
@@ -1107,6 +1175,7 @@ function detectHoveredInteractable(): InteractableDef | null {
   getMode: () => mode,
   getSilverSight: () => silverSight,
   isTouchEnabled: () => isTouchUIActive(),
+  isFullscreen: () => isFullscreenActive(),
   getState: () => JSON.parse(JSON.stringify(state)),
   getPlayerPose: () => ({ ...pose }),
   getHoveredId: () => hovered?.id ?? null,

@@ -202,9 +202,15 @@ export function createSceneEnv(canvas: HTMLCanvasElement): SceneEnv {
       }
     }
   };
+  const onFullscreenResize = () => {
+    applyQualityAndSize();
+    requestAnimationFrame(applyQualityAndSize);
+  };
   applyQualityAndSize();
   window.addEventListener("resize", applyQualityAndSize);
   window.addEventListener("orientationchange", applyQualityAndSize);
+  document.addEventListener("fullscreenchange", onFullscreenResize);
+  document.addEventListener("webkitfullscreenchange", onFullscreenResize);
 
   const thumbCanvas = document.createElement("canvas");
   thumbCanvas.width = 320;
@@ -260,6 +266,8 @@ export function createSceneEnv(canvas: HTMLCanvasElement): SceneEnv {
     dispose() {
       window.removeEventListener("resize", applyQualityAndSize);
       window.removeEventListener("orientationchange", applyQualityAndSize);
+      document.removeEventListener("fullscreenchange", onFullscreenResize);
+      document.removeEventListener("webkitfullscreenchange", onFullscreenResize);
       renderer.dispose();
     },
   };

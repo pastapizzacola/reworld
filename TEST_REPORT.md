@@ -1,10 +1,19 @@
-# RE:WORLD v0.2.1 ｜ 測試與驗收報告（TEST_REPORT.md）
+# RE:WORLD v0.2.2 ｜ 測試與驗收報告（TEST_REPORT.md）
 
 ## 測試環境
-- **日期**：`2026-12-27`（v0.2.0）／`2026-12-28`（v0.2.1）
+- **日期**：`2026-12-27`（v0.2.0）／`2026-12-28`（v0.2.1、v0.2.2）
 - **作業系統**：Windows 11（PowerShell 5.1）
 - **Node.js / npm**：`v22.14.0` / `10.9.2`（Portable）
 - **瀏覽器**：Microsoft Edge `159.0.4402.78`（Headless + SwiftShader 軟體 WebGL，`playwright-core`）
+
+## v0.2.2（全螢幕切換、iOS 引導與內嵌 Manifest，`mobile-touch` 分支）實測總覽
+
+| 驗證項目 | 指令 | 結果與證據 |
+|---|---|---|
+| 單元測試（含 Fullscreen API 與 iOS 降級） | `node --import tsx --test tests/*.test.ts` | **7 / 7 通過**[evidence/v0.2.2/unit.txt](evidence/v0.2.2/unit.txt) |
+| 型別檢查、建置與單檔打包 | `npm run build` + `node scripts/standalone.mjs` | **通過**[evidence/v0.2.2/build.txt](evidence/v0.2.2/build.txt)：`dist/index.html` 1.55 kB、`dist/assets/index.css` 18.39 kB、`dist/assets/index.js` 609.93 kB；單檔 `REWORLD-v0.2.2.html` 約 **609 KB**。 |
+| 觸控＋全螢幕＋iOS 降級 E2E（7 張截圖） | `node tests/touch-e2e.mjs` | **通過（exit 0，零錯誤零 404）**[evidence/v0.2.2/touch-e2e.txt](evidence/v0.2.2/touch-e2e.txt)：驗證桌機／觸控／選單全螢幕按鈕、內嵌 data URI Manifest（`standalone` + `landscape`）、模擬 iOS 無 Fullscreen API 顯示與關閉加入主畫面提示、視窗尺寸比例重算。 |
+| 建置版／單檔／`file://` 煙霧測試 | `node tests/release-check.mjs` | **通過（exit 0）**[evidence/v0.2.2/release-check.txt](evidence/v0.2.2/release-check.txt)：三種模式皆 0 錯誤、0 外部請求。 |
 
 ## v0.2.1（手機／平板觸控支援，`mobile-touch` 分支）實測總覽
 

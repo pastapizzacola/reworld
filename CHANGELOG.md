@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## v0.2.2 — 2026-12-28（全螢幕切換、iOS Safari 引導與內嵌 Manifest）
+
+於 `mobile-touch` 分支更新，不改動 `main` 分支之 `v0.2.0` 桌機穩定版。
+
+### 新增
+- **全螢幕切換按鈕（桌機＋觸控＋設定選單）**：新增 `src/fullscreen.ts`，支援標準 Fullscreen API 與 `webkit` 前綴；於桌機與觸控模式右上角及 `Esc` 設定選單加入「全螢幕 / 退出全螢幕」按鈕。觸控裝置進入全螢幕後會靜默嘗試 `screen.orientation.lock('landscape')` 鎖定橫向（失敗不報錯）。
+- **iOS Safari 優雅降級提示**：偵測不支援網頁 Fullscreen API（如 iPhone Safari）時不拋錯，顯示可關閉之引導提示「iOS 請點瀏覽器分享 → 加入主畫面，即可全螢幕遊玩」。
+- **內嵌 data URI Web App Manifest**：於 `index.html` 加入 `display: "standalone"`、`orientation: "landscape"` 內嵌 manifest，配合 `apple-mobile-web-app-capable`、`mobile-web-app-capable`、`black-translucent` 與 `theme-color`，讓單檔 HTML 與 GitHub Pages 皆支援類 App 全螢幕體驗。
+- **即時尺寸與安全區適配**：`src/scene/renderer.ts` 監聽 `fullscreenchange` / `webkitfullscreenchange`（搭配 `requestAnimationFrame` 二次校正）與 `resize` / `orientationchange`，即時重算 3D 畫布與安全區避免拉伸裁切。
+
 ## v0.2.1 — 2026-12-28（手機與平板觸控支援）
 
 以 `v0.2.0` 桌機版（`main` 分支）為基礎，於 `mobile-touch` 分支獨立開發，不改動桌機鍵鼠手感、3D 場景與謎題邏輯。
