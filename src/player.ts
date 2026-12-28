@@ -19,9 +19,9 @@ const PITCH_LIMIT = Math.PI * 0.42;
 
 // World outer safety clamp so player can never leave the ruins map
 const WORLD_BOUNDS = {
-  minX: -19.4,
+  minX: -35.4,
   maxX: 10.4,
-  minZ: -25.4,
+  minZ: -29.4,
   maxZ: 15.4,
 };
 

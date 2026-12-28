@@ -1,6 +1,13 @@
 import { GLYPH_ORDER, type GlyphId } from "./glyphs";
 
-export type RoomId = "forecourt" | "gallery" | "scriptorium" | "sanctum";
+export type RoomId =
+  | "forecourt"
+  | "gallery"
+  | "scriptorium"
+  | "sanctum"
+  | "court"
+  | "exposure"
+  | "well";
 
 export type GameMode =
   | "title"
@@ -16,7 +23,28 @@ export const ROOM_LABELS: Record<RoomId, string> = {
   gallery: "鏡影迴廊",
   scriptorium: "星環書庫",
   sanctum: "銀樹聖壇",
+  court: "無聲觀測庭",
+  exposure: "曝光室",
+  well: "下層浮井",
 };
+
+export type Chapter1Signal = "sun" | "shade" | "echo" | "water";
+export type Chapter1Edge = "rise" | "fall";
+
+export interface ExperimentRecord {
+  id: string;
+  station: "K" | "F";
+  signal: Chapter1Signal;
+  edge: Chapter1Edge;
+  ruleLabel: string;
+  firstOpenBeat: number | null;
+  printKept: boolean;
+  hookCaught: boolean;
+  beats: number[];
+  gateBeats: number[];
+  originNodeId: string;
+  recordedAt: number;
+}
 
 export interface WorldSnapshot {
   x: number;
@@ -39,6 +67,31 @@ export interface WorldSnapshot {
   // Puzzle 5: Sanctum Silver Axis Astrolabe
   astrolabeRings: [number, number, number]; // 0..7 each (outer, middle, inner)
   astrolabeSolved: boolean;
+  // Chapter 1《第十三道影子》state (E0, P1..P7, 13th slot)
+  e0SideDoorOpen: boolean;
+  p1RivetLeft: boolean;
+  p1NotchUp: boolean;
+  p1Solved: boolean;
+  p2FloatAbove: boolean;
+  p2RiseMarked: boolean;
+  p2FallMarked: boolean;
+  p2Solved: boolean;
+  kSignal: Chapter1Signal;
+  kEdge: Chapter1Edge;
+  kHasRun: boolean;
+  kPrintKept: boolean;
+  kHookCaught: boolean;
+  kSolved: boolean;
+  p5Solved: boolean;
+  liftUnlocked: boolean;
+  hasExposedPlate: boolean;
+  fSignal: "shade" | "water";
+  fEdge: Chapter1Edge;
+  fHasRun: boolean;
+  fPrintKept: boolean;
+  fHookCaught: boolean;
+  fSolved: boolean;
+  thirteenthOpened: boolean;
 }
 
 export interface TimelineNode {
@@ -87,8 +140,13 @@ export interface KnowledgeState {
   pastSealObserved: boolean;
   entries: Record<string, KnowledgeEntry>;
   glyphs: Record<GlyphId, GlyphKnowledge>;
-  /** Freeform personal deduction scratchpad in Journal (J). */
+  /** Freeform personal deduction scratchpad in Journal (J) — kept for v0.2 compat. */
   playerNotes: string;
+  /** Chapter 1 Branch Script discovery & causal experiment ledger. */
+  discoveredBranchGlyphs: string[];
+  discoveredCompounds: string[];
+  experiments: Record<string, ExperimentRecord>;
+  innerRingUnlocked: boolean;
 }
 
 export type TouchMode = "auto" | "on" | "off";
@@ -103,9 +161,10 @@ export interface GameSettings {
 }
 
 export interface GameState {
-  schemaVersion: 1;
+  schemaVersion: 2;
   nodes: TimelineNode[];
   activeNodeId: string;
+  recentNodeId: string;
   furthestNodeId: string;
   furthestSnapshot: WorldSnapshot;
   world: WorldSnapshot;
@@ -114,6 +173,7 @@ export interface GameState {
   hintTiersUsed: Record<string, number>;
   playTimeSec: number;
   ended: boolean;
+  chapter1Ended: boolean;
   /** Onboarding tracker so one-line hint hides naturally after first movement. */
   movedOnce: boolean;
 }
@@ -140,6 +200,30 @@ export function cloneSnapshot(snap: WorldSnapshot): WorldSnapshot {
       snap.astrolabeRings[2],
     ],
     astrolabeSolved: snap.astrolabeSolved,
+    e0SideDoorOpen: Boolean(snap.e0SideDoorOpen),
+    p1RivetLeft: Boolean(snap.p1RivetLeft),
+    p1NotchUp: Boolean(snap.p1NotchUp),
+    p1Solved: Boolean(snap.p1Solved),
+    p2FloatAbove: Boolean(snap.p2FloatAbove),
+    p2RiseMarked: Boolean(snap.p2RiseMarked),
+    p2FallMarked: Boolean(snap.p2FallMarked),
+    p2Solved: Boolean(snap.p2Solved),
+    kSignal: snap.kSignal ?? "sun",
+    kEdge: snap.kEdge ?? "rise",
+    kHasRun: Boolean(snap.kHasRun),
+    kPrintKept: Boolean(snap.kPrintKept),
+    kHookCaught: Boolean(snap.kHookCaught),
+    kSolved: Boolean(snap.kSolved),
+    p5Solved: Boolean(snap.p5Solved),
+    liftUnlocked: Boolean(snap.liftUnlocked),
+    hasExposedPlate: Boolean(snap.hasExposedPlate),
+    fSignal: snap.fSignal ?? "shade",
+    fEdge: snap.fEdge ?? "fall",
+    fHasRun: Boolean(snap.fHasRun),
+    fPrintKept: Boolean(snap.fPrintKept),
+    fHookCaught: Boolean(snap.fHookCaught),
+    fSolved: Boolean(snap.fSolved),
+    thirteenthOpened: Boolean(snap.thirteenthOpened),
   };
 }
 
@@ -161,6 +245,30 @@ export function createInitialSnapshot(): WorldSnapshot {
     sanctumDoorOpen: false,
     astrolabeRings: [0, 2, 6],
     astrolabeSolved: false,
+    e0SideDoorOpen: false,
+    p1RivetLeft: false,
+    p1NotchUp: false,
+    p1Solved: false,
+    p2FloatAbove: false,
+    p2RiseMarked: false,
+    p2FallMarked: false,
+    p2Solved: false,
+    kSignal: "sun",
+    kEdge: "rise",
+    kHasRun: false,
+    kPrintKept: false,
+    kHookCaught: false,
+    kSolved: false,
+    p5Solved: false,
+    liftUnlocked: false,
+    hasExposedPlate: false,
+    fSignal: "shade",
+    fEdge: "fall",
+    fHasRun: false,
+    fPrintKept: false,
+    fHookCaught: false,
+    fSolved: false,
+    thirteenthOpened: false,
   };
 }
 
@@ -193,9 +301,10 @@ export function createNewGameState(now = Date.now()): GameState {
   };
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     nodes: [rootNode],
     activeNodeId: rootNode.nodeId,
+    recentNodeId: rootNode.nodeId,
     furthestNodeId: rootNode.nodeId,
     furthestSnapshot: cloneSnapshot(initialWorld),
     world: cloneSnapshot(initialWorld),
@@ -227,6 +336,10 @@ export function createNewGameState(now = Date.now()): GameState {
       },
       glyphs: createInitialGlyphKnowledge(),
       playerNotes: "",
+      discoveredBranchGlyphs: [],
+      discoveredCompounds: [],
+      experiments: {},
+      innerRingUnlocked: false,
     },
     settings: {
       volume: 0.6,
@@ -238,13 +351,20 @@ export function createNewGameState(now = Date.now()): GameState {
     hintTiersUsed: {},
     playTimeSec: 0,
     ended: false,
+    chapter1Ended: false,
     movedOnce: false,
   };
 }
 
 export function detectRoomId(x: number, z: number): RoomId {
   if (z >= 2.0) return "forecourt";
-  if (z <= -12.0) return "sanctum";
+  if (z <= -12.0) {
+    if (x < -24.0) {
+      return z < -20.0 ? "exposure" : "well";
+    }
+    if (x < -10.0) return "court";
+    return "sanctum";
+  }
   if (x < -11.0) return "scriptorium";
   return "gallery";
 }
@@ -263,6 +383,12 @@ export function getSafeSpawnForRoom(roomId: RoomId): {
       return { x: -13.2, z: -5.0, yaw: Math.PI / 2 };
     case "sanctum":
       return { x: 0, z: -14.2, yaw: 0 };
+    case "court":
+      return { x: -12.2, z: -19.2, yaw: Math.PI / 2 };
+    case "exposure":
+      return { x: -26.0, z: -24.8, yaw: Math.PI / 2 };
+    case "well":
+      return { x: -26.0, z: -16.0, yaw: Math.PI / 2 };
   }
 }
 
@@ -353,6 +479,7 @@ export function addTimelineNode(
   };
   state.nodes.push(node);
   state.activeNodeId = node.nodeId;
+  state.recentNodeId = node.nodeId;
   state.furthestNodeId = node.nodeId;
   state.furthestSnapshot = cloneSnapshot(state.world);
   return node;

@@ -24,6 +24,11 @@ export interface WorldArchitecture {
   sanctumLeftDoor: THREE.Mesh;
   sanctumRightDoor: THREE.Mesh;
   sanctumDoorCollider: Collider;
+  e0SideDoor: THREE.Mesh;
+  e0SideDoorCollider: Collider;
+  e0SeamGlow: THREE.Mesh;
+  wellLiftDoor: THREE.Mesh;
+  wellLiftDoorCollider: Collider;
   silverTreeGroup: THREE.Group;
   silverTreeLeaves: THREE.Mesh[];
   silverTreeGlow: THREE.Sprite;
@@ -41,6 +46,9 @@ export interface WorldArchitecture {
       lightBeamSolved: boolean;
       silverSightAwakened: boolean;
       astrolabeSolved: boolean;
+      e0SideDoorOpen: boolean;
+      canOpenE0: boolean;
+      liftUnlocked: boolean;
       silverBlend: number;
     },
   ): void;
@@ -639,10 +647,175 @@ export function buildArchitecture(
   dais2.receiveShadow = true;
   root.add(dais2);
 
-  // Outer Sanctum perimeter walls (bright stone rotunda framing)
+  // Outer Sanctum perimeter walls (West wall split for E0 secret side door at z: -20.8..-17.6)
   pushWall("f4-north", 20.8, 7.6, 0.9, 0, -26.0, wallMat);
-  pushWall("f4-west", 0.9, 7.6, 14.8, -10.0, -19.0, wallMat);
+  pushWall("f4-west-N", 0.9, 7.6, 5.2, -10.0, -23.4, wallMat);
+  pushWall("f4-west-S", 0.9, 7.6, 5.6, -10.0, -14.8, wallMat);
+  addBox(root, 1.1, 2.8, 3.6, -10.0, 6.2, -19.2, trimMat);
+  const e0SideDoor = addBox(root, 0.44, 4.8, 3.2, -10.0, 2.4, -19.2, darkSlateMat);
+  const e0SideDoorCollider: Collider = {
+    id: "door-e0-side",
+    minX: -10.45,
+    maxX: -9.55,
+    minZ: -20.85,
+    maxZ: -17.55,
+    active: true,
+  };
+  colliders.push(e0SideDoorCollider);
+  // Subtle silver seam glowing on the Sanctum side ONLY when canOpenE0 && silverSight active
+  const e0SeamGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.14, 4.1),
+    new THREE.MeshBasicMaterial({
+      color: "#8fe1d3",
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  e0SeamGlow.rotation.y = Math.PI / 2;
+  e0SeamGlow.position.set(-9.72, 2.1, -19.2);
+  root.add(e0SeamGlow);
   pushWall("f4-east", 0.9, 7.6, 14.8, 10.0, -19.0, wallMat);
+
+  // =========================================================================
+  // ROOM 5: 無聲觀測庭 (Silent Observation Court)  x: -24..-10, z: -28..-12
+  // =========================================================================
+  const pushStaticWall = (w: number, h: number, d: number, x: number, z: number, mat: THREE.Material) => {
+    const mesh = addBox(root, w, h, d, x, h / 2, z, mat, false, true);
+    colliders.push({
+      id: `cwall-${x}-${z}`,
+      minX: x - w / 2,
+      maxX: x + w / 2,
+      minZ: z - d / 2,
+      maxZ: z + d / 2,
+      active: true,
+    });
+    return mesh;
+  };
+  const courtFloorMat = new THREE.MeshStandardMaterial({
+    color: "#ebe5d8",
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  addBox(root, 14.4, 0.3, 16.4, -17.0, -0.15, -20.0, courtFloorMat, false, true);
+  pushStaticWall(14.4, 4.2, 0.8, -17.0, -28.0, wallMat);
+  pushStaticWall(14.4, 4.2, 0.8, -17.0, -12.0, wallMat);
+  // West partition connecting ONLY to Exposure Room (z=-25); Float Well entry is strictly gated by wellLiftDoor
+  pushStaticWall(0.8, 5.2, 1.4, -24.0, -27.3, wallMat);
+  pushStaticWall(0.8, 5.2, 11.2, -24.0, -17.6, wallMat);
+  addBox(root, 1.0, 1.4, 3.0, -24.0, 4.5, -25.0, trimMat, false, true);
+
+  // Shallow cyan observation channel running across the sunlit courtyard
+  addBox(root, 11.4, 0.12, 1.8, -17.0, 0.06, -19.2, trimMat);
+  const courtWater = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 1.4), waterMat);
+  courtWater.rotation.x = -Math.PI / 2;
+  courtWater.position.set(-17.0, 0.13, -19.2);
+  root.add(courtWater);
+  waterMeshes.push(courtWater);
+
+  // 12 carved square shadow plaques + 13th dry empty spot along north terrace
+  for (let i = 0; i < 13; i++) {
+    const px = -22.2 + i * 0.88;
+    const is13th = i === 12;
+    const tile = addBox(
+      root,
+      0.56,
+      is13th ? 0.05 : 0.1,
+      0.56,
+      px,
+      is13th ? 0.025 : 0.05,
+      -26.2,
+      is13th ? darkSlateMat : bronzeMat,
+      false,
+      true,
+    );
+    if (is13th) {
+      const outline = new THREE.Mesh(
+        new THREE.RingGeometry(0.24, 0.31, 4),
+        new THREE.MeshBasicMaterial({ color: "#8fe1d3", side: THREE.DoubleSide }),
+      );
+      outline.rotation.x = -Math.PI / 2;
+      outline.rotation.z = Math.PI / 4;
+      outline.position.set(px, 0.06, -26.2);
+      root.add(outline);
+    }
+    void tile;
+  }
+
+  // Distant White Tower silhouette rising beyond the court wall (Chapter 1 landmark)
+  const whiteTower = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1, 2.3, 22, 8),
+    new THREE.MeshLambertMaterial({ color: "#eef2f4" }),
+  );
+  whiteTower.position.set(-40, 11, -36);
+  root.add(whiteTower);
+  const towerBand = new THREE.Mesh(
+    new THREE.TorusGeometry(1.75, 0.18, 6, 16),
+    new THREE.MeshBasicMaterial({ color: "#8fe1d3" }),
+  );
+  towerBand.rotation.x = Math.PI / 2;
+  towerBand.position.set(-40, 13.5, -36);
+  root.add(towerBand);
+  addFernCluster(root, -12.0, 0, -26.4, 1.2, 2);
+  addFernCluster(root, -22.2, 0, -13.6, 1.2, 4);
+  addCypress(root, -16, -31.5, 8.6);
+  addSunbeamShaft(root, -17.0, 4.6, -21.2, 1.6, 3.2, 9.2, "#fff5db", 0.09, 0.12, -0.14);
+
+  // =========================================================================
+  // ROOM 6: 曝光室 (Exposure Chamber)  x: -36..-24, z: -30..-20
+  // =========================================================================
+  addBox(root, 12.6, 0.3, 10.6, -30.0, -0.15, -25.0, floorMat, false, true);
+  pushStaticWall(12.6, 5.4, 0.8, -30.0, -30.0, wallMat);
+  pushStaticWall(0.8, 5.4, 10.6, -36.0, -25.0, wallMat);
+  // South divider between Exposure Room & Float Well with central lift doorway (x: -31.6..-28.4)
+  pushStaticWall(4.6, 5.4, 0.8, -33.7, -20.0, wallMat);
+  pushStaticWall(4.6, 5.4, 0.8, -26.3, -20.0, wallMat);
+  addBox(root, 3.8, 1.4, 1.0, -30.0, 4.7, -20.0, trimMat, false, true);
+  const wellLiftDoor = addBox(root, 3.2, 4.0, 0.4, -30.0, 2.0, -20.0, darkSlateMat, false, true);
+  const wellLiftDoorCollider: Collider = {
+    id: "door-well-lift",
+    minX: -31.65,
+    maxX: -28.35,
+    minZ: -20.45,
+    maxZ: -19.55,
+    active: true,
+  };
+  colliders.push(wellLiftDoorCollider);
+  // Lightweight emissive skylight aperture (no extra per-pixel PointLight cost)
+  const exposureAperture = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.6, 3.6),
+    new THREE.MeshBasicMaterial({ color: "#fff1cc", side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+  );
+  exposureAperture.rotation.x = Math.PI / 2;
+  exposureAperture.position.set(-30.0, 5.35, -25.0);
+  root.add(exposureAperture);
+  addSunbeamShaft(root, -30.0, 3.2, -26.4, 1.2, 2.4, 5.8, "#fff1cc", 0.08, 0.06, 0.0);
+
+  // =========================================================================
+  // ROOM 7: 下層浮井 (Lower Float Well)  x: -36..-24, z: -20..-12
+  // =========================================================================
+  addBox(root, 12.6, 0.3, 8.6, -30.0, -0.15, -16.0, darkSlateMat, false, true);
+  pushStaticWall(0.8, 5.4, 8.6, -36.0, -16.0, wallMat);
+  pushStaticWall(12.6, 5.4, 0.8, -30.0, -12.0, wallMat);
+  // Central glowing turquoise water shaft
+  addBox(root, 3.8, 0.28, 3.8, -30.0, 0.14, -16.2, trimMat, false, true);
+  const wellWater = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), waterMat);
+  wellWater.rotation.x = -Math.PI / 2;
+  wellWater.position.set(-30.0, 0.29, -16.2);
+  root.add(wellWater);
+  waterMeshes.push(wellWater);
+  // Lightweight emissive cyan rim glow around Float Well shaft (no extra PointLight)
+  const wellRimGlow = new THREE.Mesh(
+    new THREE.RingGeometry(1.72, 2.02, 4),
+    new THREE.MeshBasicMaterial({ color: "#8fe1d3", side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
+  );
+  wellRimGlow.rotation.x = -Math.PI / 2;
+  wellRimGlow.rotation.z = Math.PI / 4;
+  wellRimGlow.position.set(-30.0, 0.31, -16.2);
+  root.add(wellRimGlow);
+  addSunbeamShaft(root, -30.0, 2.8, -16.2, 1.3, 2.2, 5.4, "#8fe1d3", 0.085, 0.0, 0.0);
 
   // Grand rotunda columns encircling the oculus
   for (let i = 0; i < 8; i++) {
@@ -750,6 +923,8 @@ export function buildArchitecture(
   let forecourtOpenLerp = 0;
   let scriptoriumOpenLerp = 0;
   let sanctumOpenLerp = 0;
+  let e0OpenLerp = 0;
+  let wellLiftLerp = 0;
 
   return {
     root,
@@ -764,6 +939,11 @@ export function buildArchitecture(
     sanctumLeftDoor,
     sanctumRightDoor,
     sanctumDoorCollider,
+    e0SideDoor,
+    e0SideDoorCollider,
+    e0SeamGlow,
+    wellLiftDoor,
+    wellLiftDoorCollider,
     silverTreeGroup,
     silverTreeLeaves,
     silverTreeGlow,
@@ -795,6 +975,22 @@ export function buildArchitecture(
       sanctumLeftDoor.position.x = -0.94 - sanctumOpenLerp * 1.72;
       sanctumRightDoor.position.x = 0.94 + sanctumOpenLerp * 1.72;
       sanctumDoorCollider.active = !st.sanctumDoorOpen;
+
+      // Animate E0 Secret Side Door sliding downward into Sanctum floor
+      const e0Target = st.e0SideDoorOpen ? 1 : 0;
+      e0OpenLerp += (e0Target - e0OpenLerp) * Math.min(1, dt * 3.8);
+      e0SideDoor.position.y = 2.4 - e0OpenLerp * 4.7;
+      e0SideDoorCollider.active = !st.e0SideDoorOpen;
+      (e0SeamGlow.material as THREE.MeshBasicMaterial).opacity =
+        !st.e0SideDoorOpen && st.canOpenE0
+          ? Math.max(0.28, st.silverBlend * 0.95)
+          : 0;
+
+      // Animate Float Well Lift Door (unlocked after K 影止)
+      const liftTarget = st.liftUnlocked ? 1 : 0;
+      wellLiftLerp += (liftTarget - wellLiftLerp) * Math.min(1, dt * 3.8);
+      wellLiftDoor.position.y = 2.0 - wellLiftLerp * 3.85;
+      wellLiftDoorCollider.active = !st.liftUnlocked;
 
       // Floating Silver Lens crystal
       lensCrystal.rotation.y = elapsed * 0.65;

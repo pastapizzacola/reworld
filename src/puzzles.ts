@@ -1,3 +1,4 @@
+import { getChapter1Hint } from "./chapter1";
 import { glyphByIndex, glyphIndex, type GlyphId } from "./glyphs";
 import {
   addTimelineNode,
@@ -621,6 +622,7 @@ export function rewindToNode(state: GameState, targetNodeId: string): boolean {
   }
   state.world = cloneSnapshot(target.worldSnapshot);
   state.activeNodeId = target.nodeId;
+  state.recentNodeId = target.nodeId;
   return true;
 }
 
@@ -628,6 +630,7 @@ export function returnToFurthest(state: GameState): boolean {
   if (state.activeNodeId === state.furthestNodeId) return false;
   state.world = cloneSnapshot(state.furthestSnapshot);
   state.activeNodeId = state.furthestNodeId;
+  state.recentNodeId = state.furthestNodeId;
   return true;
 }
 
@@ -714,6 +717,8 @@ export function getHintForState(
             : "在銀樹星儀（E）中，將外環轉至「今（now，索引 2）」、中環轉至「光（sol，索引 0）」、內環轉至「啟（open，索引 4）」，再啟動中央鎖栓。",
     };
   }
+  const c1Hint = getChapter1Hint(state, tier);
+  if (c1Hint) return c1Hint;
   return {
     milestoneId: "done",
     milestoneTitle: "銀枝重明",

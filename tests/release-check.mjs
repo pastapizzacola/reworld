@@ -7,11 +7,11 @@ import { pathToFileURL } from "node:url";
 import { launchBrowser } from "./browser.mjs";
 
 const DIST = resolve("dist");
-const STANDALONE = resolve("REWORLD-v0.2.2.html");
-const OUT = resolve("evidence/v0.2.2");
+const STANDALONE = resolve("REWORLD-v0.4.0.html");
+const OUT = resolve("evidence/v0.4.0");
 mkdirSync(OUT, { recursive: true });
 
-assert.ok(existsSync(STANDALONE), "REWORLD-v0.2.2.html missing");
+assert.ok(existsSync(STANDALONE), "REWORLD-v0.4.0.html missing");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -83,10 +83,10 @@ try {
   sDist.server.close();
 
   const sSingle = await startServer(true);
-  lines.push(await smoke(browser, "REWORLD-v0.2.2.html HTTP", sSingle.url, true));
+  lines.push(await smoke(browser, "REWORLD-v0.4.0.html HTTP", sSingle.url, true));
   sSingle.server.close();
 
-  lines.push(await smoke(browser, "REWORLD-v0.2.2.html file://", pathToFileURL(STANDALONE).href, true));
+  lines.push(await smoke(browser, "REWORLD-v0.4.0.html file://", pathToFileURL(STANDALONE).href, true));
   console.log(lines.join("\n"));
   writeFileSync(join(OUT, "release-check.txt"), lines.join("\n") + "\n", "utf8");
 } finally {

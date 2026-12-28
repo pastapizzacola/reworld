@@ -19,7 +19,14 @@ export type InteractableId =
   | "tablet-mirror"
   | "glyph-lock"
   | "sanctum-mural"
-  | "astrolabe";
+  | "astrolabe"
+  | "e0-side-door"
+  | "p1-mirror-frame"
+  | "p2-float-gauge"
+  | "p3-copper-disc"
+  | "p5-dev-rack"
+  | "p7-well-gate"
+  | "p7-thirteenth-slot";
 
 export interface InteractableDef {
   id: InteractableId;
@@ -578,6 +585,198 @@ export function buildMechanisms(
     rayMesh: astroGroup,
   });
 
+  // =========================================================================
+  // 11. Chapter 1 Interactables: E0, P1, P2, Station K, P5 Rack, F, 13th Slot
+  // =========================================================================
+  const e0Hitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 3.8, 3.1),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  e0Hitbox.position.set(-9.65, 2.0, -19.2);
+  root.add(e0Hitbox);
+  items.push({
+    id: "e0-side-door",
+    label: "檢視西牆銀枝接縫",
+    anchor: new THREE.Vector3(-9.5, 2.0, -19.2),
+    maxDist: 4.5,
+    inspectCamPos: new THREE.Vector3(-6.2, 2.0, -19.2),
+    inspectTarget: new THREE.Vector3(-10.0, 2.0, -19.2),
+    rayMesh: e0Hitbox,
+  });
+
+  // P1 Mirror Plaque Frame in Court (-16.2, 0, -24.2)
+  const p1Group = new THREE.Group();
+  p1Group.position.set(-16.2, 0, -24.2);
+  root.add(p1Group);
+  colliders.push({ id: "p1-mirror", minX: -17.3, maxX: -15.1, minZ: -24.9, maxZ: -23.5, active: true });
+  const p1Stand = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 0.5), stoneMat);
+  p1Stand.position.y = 0.45;
+  p1Group.add(p1Stand);
+  const p1FramePivot = new THREE.Group();
+  p1FramePivot.position.y = 1.55;
+  p1Group.add(p1FramePivot);
+  const p1Plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.68, 1.05),
+    new THREE.MeshStandardMaterial({ map: tex.p1MirrorPlaque, roughness: 0.4 }),
+  );
+  p1FramePivot.add(p1Plaque);
+  items.push({
+    id: "p1-mirror-frame",
+    label: "檢視鏡框印版（P1）",
+    anchor: new THREE.Vector3(-16.2, 1.55, -24.2),
+    maxDist: 4.0,
+    inspectCamPos: new THREE.Vector3(-16.2, 1.65, -21.5),
+    inspectTarget: new THREE.Vector3(-16.2, 1.55, -24.2),
+    rayMesh: p1Group,
+  });
+
+  // P2 White Ceramic Float Gauge in Court (-19.8, 0, -19.2)
+  const p2Group = new THREE.Group();
+  p2Group.position.set(-19.8, 0, -19.2);
+  root.add(p2Group);
+  const p2Back = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.85, 0.24), stoneMat);
+  p2Back.position.y = 1.0;
+  p2Group.add(p2Back);
+  const p2Face = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.76, 1.52),
+    new THREE.MeshStandardMaterial({ map: tex.p2FloatRuler, roughness: 0.6 }),
+  );
+  p2Face.position.set(0, 1.0, 0.14);
+  p2Group.add(p2Face);
+  const p2FloatBall = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 14, 12),
+    new THREE.MeshStandardMaterial({ color: "#8fe1d3", emissive: "#3b8c98", emissiveIntensity: 0.5 }),
+  );
+  p2FloatBall.position.set(0.32, 0.72, 0.24);
+  p2Group.add(p2FloatBall);
+  items.push({
+    id: "p2-float-gauge",
+    label: "操作白陶浮尺（P2）",
+    anchor: new THREE.Vector3(-19.8, 1.15, -19.2),
+    maxDist: 4.0,
+    inspectCamPos: new THREE.Vector3(-19.8, 1.35, -16.6),
+    inspectTarget: new THREE.Vector3(-19.8, 1.05, -19.2),
+    rayMesh: p2Group,
+  });
+
+  // Station K Copper Disc Console in Exposure Room (-30.0, 0, -27.4)
+  const kGroup = new THREE.Group();
+  kGroup.position.set(-30.0, 0, -27.4);
+  root.add(kGroup);
+  colliders.push({ id: "station-k", minX: -31.5, maxX: -28.5, minZ: -28.2, maxZ: -26.6, active: true });
+  const kBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 1.0), slateMat);
+  kBase.position.y = 0.58;
+  kGroup.add(kBase);
+  const kScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 1.36),
+    new THREE.MeshStandardMaterial({ map: tex.stationKPanel, roughness: 0.35 }),
+  );
+  kScreen.position.set(0, 1.82, 0.1);
+  kGroup.add(kScreen);
+  const kBeatLights: THREE.Mesh[] = Array.from({ length: 4 }, (_, i) => {
+    const l = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 10, 8),
+      new THREE.MeshBasicMaterial({ color: "#3c5970" }),
+    );
+    l.position.set(-0.66 + i * 0.44, 1.24, 0.46);
+    kGroup.add(l);
+    return l;
+  });
+  const kInnerHalo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.95, 0.04, 6, 32),
+    new THREE.MeshBasicMaterial({ color: "#f5cd83", transparent: true, opacity: 0.15 }),
+  );
+  kInnerHalo.position.set(0, 1.82, 0.16);
+  kGroup.add(kInnerHalo);
+  items.push({
+    id: "p3-copper-disc",
+    label: "操作銅盤 K（閘律實驗）",
+    anchor: new THREE.Vector3(-30.0, 1.6, -27.2),
+    maxDist: 4.5,
+    inspectCamPos: new THREE.Vector3(-30.0, 2.0, -24.0),
+    inspectTarget: new THREE.Vector3(-30.0, 1.65, -27.4),
+    rayMesh: kGroup,
+  });
+
+  // P5 Developing Rack in Exposure Room (-33.8, 0, -24.8)
+  const rackGroup = new THREE.Group();
+  rackGroup.position.set(-33.8, 0, -24.8);
+  rackGroup.rotation.y = Math.PI / 2;
+  root.add(rackGroup);
+  colliders.push({ id: "dev-rack", minX: -34.6, maxX: -33.0, minZ: -26.0, maxZ: -23.6, active: true });
+  const rackStand = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.0, 0.55), stoneMat);
+  rackStand.position.y = 0.5;
+  rackGroup.add(rackStand);
+  const rackFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.9, 1.2),
+    new THREE.MeshStandardMaterial({ map: tex.devRackTex, roughness: 0.4 }),
+  );
+  rackFace.position.set(0, 1.56, 0.14);
+  rackGroup.add(rackFace);
+  items.push({
+    id: "p5-dev-rack",
+    label: "校準顯影架雙孔（P5）",
+    anchor: new THREE.Vector3(-33.6, 1.5, -24.8),
+    maxDist: 4.0,
+    inspectCamPos: new THREE.Vector3(-31.0, 1.65, -24.8),
+    inspectTarget: new THREE.Vector3(-33.8, 1.5, -24.8),
+    rayMesh: rackGroup,
+  });
+
+  // Station F Float Well Gate (-33.2, 0, -16.2)
+  const fGroup = new THREE.Group();
+  fGroup.position.set(-33.2, 0, -16.2);
+  fGroup.rotation.y = Math.PI / 2;
+  root.add(fGroup);
+  colliders.push({ id: "station-f", minX: -34.1, maxX: -32.4, minZ: -17.5, maxZ: -14.9, active: true });
+  const fStand = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.08, 0.8), slateMat);
+  fStand.position.y = 0.54;
+  fGroup.add(fStand);
+  const fScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.0, 1.24),
+    new THREE.MeshStandardMaterial({ map: tex.stationFPanel, roughness: 0.35 }),
+  );
+  fScreen.position.set(0, 1.72, 0.16);
+  fGroup.add(fScreen);
+  items.push({
+    id: "p7-well-gate",
+    label: "操作浮井閘門 F（P7）",
+    anchor: new THREE.Vector3(-33.0, 1.55, -16.2),
+    maxDist: 4.2,
+    inspectCamPos: new THREE.Vector3(-30.0, 1.9, -16.2),
+    inspectTarget: new THREE.Vector3(-33.2, 1.6, -16.2),
+    rayMesh: fGroup,
+  });
+
+  // 13th Slot Cache Wall in Float Well South (-30.0, 0, -12.6)
+  const s13Group = new THREE.Group();
+  s13Group.position.set(-30.0, 0, -12.6);
+  s13Group.rotation.y = Math.PI;
+  root.add(s13Group);
+  const s13Frame = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.65, 0.25), bronzeMat);
+  s13Frame.position.y = 1.65;
+  s13Group.add(s13Frame);
+  const s13Face = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.68, 1.38),
+    new THREE.MeshStandardMaterial({
+      map: tex.thirteenthWallTex,
+      emissive: "#1b3446",
+      emissiveIntensity: 0.3,
+      roughness: 0.45,
+    }),
+  );
+  s13Face.position.set(0, 1.65, 0.14);
+  s13Group.add(s13Face);
+  items.push({
+    id: "p7-thirteenth-slot",
+    label: "檢視第十三格暗槽",
+    anchor: new THREE.Vector3(-30.0, 1.65, -12.8),
+    maxDist: 4.4,
+    inspectCamPos: new THREE.Vector3(-30.0, 1.75, -15.4),
+    inspectTarget: new THREE.Vector3(-30.0, 1.65, -12.6),
+    rayMesh: s13Group,
+  });
+
   // Track last rendered drum glyphs to avoid unnecessary material updates
   let lastDrums: [GlyphId, GlyphId, GlyphId] = ["umb", "umb", "umb"];
   let sundialVisAngle = 0;
@@ -672,6 +871,37 @@ export function buildMechanisms(
         w.astrolabeSolved ? 1.8 : 0.55 + silverBlend * 0.65;
       (astrolabeResonanceRing.material as THREE.MeshBasicMaterial).opacity =
         w.astrolabeSolved ? 0.85 : 0.12 + silverBlend * 0.55;
+
+      // Chapter 1 mechanism visual sync
+      const p1ScaleX = w.p1RivetLeft ? 1 : -1;
+      const p1RotZ = w.p1NotchUp ? 0 : Math.PI;
+      p1FramePivot.scale.x += (p1ScaleX - p1FramePivot.scale.x) * damp;
+      p1FramePivot.rotation.z += (p1RotZ - p1FramePivot.rotation.z) * damp;
+
+      const floatTargetY = w.p2FloatAbove ? 1.34 : 0.62;
+      p2FloatBall.position.y += (floatTargetY - p2FloatBall.position.y) * damp;
+      (p2FloatBall.material as THREE.MeshStandardMaterial).emissiveIntensity =
+        w.p2Solved ? 1.2 : 0.45;
+
+      (kInnerHalo.material as THREE.MeshBasicMaterial).opacity =
+        state.knowledge.innerRingUnlocked ? 0.85 : 0.12;
+      for (let i = 0; i < 4; i++) {
+        const m = kBeatLights[i].material as THREE.MeshBasicMaterial;
+        if (!w.kHasRun) {
+          m.color.set("#3c5970");
+        } else if (w.kSolved) {
+          m.color.set("#8fe1d3");
+        } else if (i === 1 && !w.kPrintKept) {
+          m.color.set("#f27979");
+        } else if (i === 2 && !w.kHookCaught) {
+          m.color.set("#f5cd83");
+        } else {
+          m.color.set("#a9d8ff");
+        }
+      }
+
+      (s13Face.material as THREE.MeshStandardMaterial).emissiveIntensity =
+        w.fSolved ? 0.9 + Math.sin(elapsed * 2.2) * 0.18 : 0.18;
 
       // Ensure GLYPH_ORDER referenced cleanly (lint safety)
       void GLYPH_ORDER;

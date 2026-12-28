@@ -12,6 +12,20 @@ import {
   unlockAudio,
 } from "./audio";
 import {
+  canOpenE0SideDoor,
+  dragP2Float,
+  openE0SideDoor,
+  openThirteenthSlot,
+  resetStationF,
+  runStationF,
+  runStationK,
+  setP1MirrorState,
+  simulateGate,
+  verifyP5Calibration,
+  type GateEdge,
+  type GateSignal,
+} from "./chapter1";
+import {
   IOS_FULLSCREEN_HINT,
   isFullscreenActive,
   onFullscreenChange,
@@ -19,6 +33,11 @@ import {
 } from "./fullscreen";
 import { GLYPH_DEFS, glyphByIndex, renderGlyphSVG } from "./glyphs";
 import { JournalView } from "./journal";
+import {
+  loadNotesStore,
+  migrateLegacyV02Notes,
+  saveNotesStore,
+} from "./notesStore";
 import { PlayerController, isTypingInField } from "./player";
 import {
   activateAstrolabe,
@@ -72,6 +91,21 @@ let saveWarning = !loaded.ok ? loaded.reason : "";
 let hasExistingSave = loaded.ok && loaded.hasSave && loaded.state !== null;
 let state: GameState =
   loaded.ok && loaded.state ? loaded.state : createNewGameState();
+
+// Independent multi-page linked notes store (reworld.v04.notes)
+const notesLoaded = loadNotesStore();
+const notesData = notesLoaded.data;
+migrateLegacyV02Notes(notesData);
+
+// Chapter 1 UI transient selection state (does not mutate game progress until player confirms)
+let kUiSignal: GateSignal = state.world.kSignal;
+let kUiEdge: GateEdge = state.world.kEdge;
+let fUiSignal: "shade" | "water" = state.world.fSignal;
+let fUiEdge: GateEdge = state.world.fEdge;
+let p5PrintCompound = "C01";
+let p5PrintBeat = 1;
+let p5HookCompound = "C03";
+let p5HookBeat = 2;
 
 let mode: GameMode = "title";
 let silverSight = false;
@@ -514,6 +548,7 @@ window.addEventListener("keydown", (e) => {
     if (mode === "explore" || mode === "inspect" || mode === "tree" || mode === "ending") {
       e.preventDefault();
       if (mode === "inspect") inspected = null;
+      journalView.prepareOpen();
       setMode("journal");
     } else if (mode === "journal") {
       e.preventDefault();
@@ -735,6 +770,7 @@ function renderHUD(): void {
     setMode("tree");
   });
   uiRoot.querySelector("[data-touch='journal']")?.addEventListener("click", () => {
+    journalView.prepareOpen();
     setMode("journal");
   });
   uiRoot.querySelector("[data-touch='fullscreen']")?.addEventListener("click", () => {
@@ -809,6 +845,109 @@ function renderInspectUI(): void {
           : ""
       }
     `;
+  } else if (id === "e0-side-door") {
+    const canOpen = canOpenE0SideDoor(state);
+    controls = `
+      <span class="inspect-label">西側石牆接縫</span>
+      <button class="btn-primary" data-ins="e0-open">${state.world.e0SideDoorOpen ? "側門已開啟" : canOpen ? "推開續篇側門" : "檢視牆縫"}</button>
+      ${state.knowledge.silverSightAwakened ? `<button class="btn-ghost" data-ins="toggle-silver">${silverSight ? "關閉銀光" : "銀光視界 (F)"}</button>` : ""}
+    `;
+  } else if (id === "p1-mirror-frame") {
+    controls = `
+      <span class="inspect-label">鏡框印版（P1）</span>
+      <button class="btn-ghost ${state.world.p1RivetLeft ? "is-selected" : ""}" data-ins="p1-rivet">${state.world.p1RivetLeft ? "單鉚釘：左側" : "單鉚釘：右側"}</button>
+      <button class="btn-ghost ${state.world.p1NotchUp ? "is-selected" : ""}" data-ins="p1-notch">${state.world.p1NotchUp ? "缺口：朝天" : "缺口：朝下"}</button>
+      <span class="inspect-value">${state.world.p1Solved ? "已校正" : "待對齊"}</span>
+    `;
+  } else if (id === "p2-float-gauge") {
+    controls = `
+      <span class="inspect-label">白陶浮尺（P2）</span>
+      <button class="btn-ghost" data-ins="p2-up">推至基準線上（始）</button>
+      <button class="btn-ghost" data-ins="p2-down">壓至基準線下（止）</button>
+      <span class="inspect-value">始 ${state.world.p2RiseMarked ? "✓" : "○"} · 止 ${state.world.p2FallMarked ? "✓" : "○"}</span>
+    `;
+  } else if (id === "p3-copper-disc") {
+    const unlocked = state.knowledge.innerRingUnlocked;
+    const sim = state.world.kHasRun ? simulateGate("K", state.world.kSignal, state.world.kEdge) : null;
+    controls = `
+      <div class="c1-console">
+        <div class="c1-row">
+          <span class="inspect-label">銅盤 K${unlocked ? "（內圈已解鎖）" : "（僅始）"}</span>
+          <button class="btn-ghost ${kUiSignal === "sun" ? "is-selected" : ""}" data-k-sig="sun">光</button>
+          <button class="btn-ghost ${kUiSignal === "echo" ? "is-selected" : ""}" data-k-sig="echo">回音</button>
+          <button class="btn-ghost ${kUiSignal === "shade" ? "is-selected" : ""}" data-k-sig="shade" ${unlocked ? "" : "disabled"}>影</button>
+          <span class="c1-sep">|</span>
+          <button class="btn-ghost ${kUiEdge === "rise" ? "is-selected" : ""}" data-k-edge="rise">始</button>
+          <button class="btn-ghost ${kUiEdge === "fall" ? "is-selected" : ""}" data-k-edge="fall" ${unlocked ? "" : "disabled"}>止</button>
+          <button class="btn-primary" data-ins="k-run">壓柄執行</button>
+        </div>
+        ${
+          sim
+            ? `<div class="c1-beats">${sim.beats
+                .map(
+                  (b) =>
+                    `<span class="c1-beat ${b.gateOpen ? "is-open" : ""}"><b>${b.beat}</b> ${b.value} · ${b.eventLabel}</span>`,
+                )
+                .join("")}</div>`
+            : ""
+        }
+      </div>
+    `;
+  } else if (id === "p5-dev-rack") {
+    controls = `
+      <div class="c1-console">
+        <div class="c1-row">
+          <span class="inspect-label">留影槽</span>
+          <select id="p5-print-c">
+            <option value="C01" ${p5PrintCompound === "C01" ? "selected" : ""}>C01 留影</option>
+            <option value="C02" ${p5PrintCompound === "C02" ? "selected" : ""}>C02 光痕</option>
+          </select>
+          <select id="p5-print-b">
+            ${[0, 1, 2, 3].map((b) => `<option value="${b}" ${p5PrintBeat === b ? "selected" : ""}>第 ${b} 拍</option>`).join("")}
+          </select>
+          <span class="inspect-label">齒痕槽</span>
+          <select id="p5-hook-c">
+            <option value="C03" ${p5HookCompound === "C03" ? "selected" : ""}>C03 齒痕</option>
+            <option value="C02" ${p5HookCompound === "C02" ? "selected" : ""}>C02 光痕</option>
+          </select>
+          <select id="p5-hook-b">
+            ${[0, 1, 2, 3].map((b) => `<option value="${b}" ${p5HookBeat === b ? "selected" : ""}>第 ${b} 拍</option>`).join("")}
+          </select>
+          <button class="btn-primary" data-ins="p5-verify">校準雙孔</button>
+        </div>
+      </div>
+    `;
+  } else if (id === "p7-well-gate") {
+    const sim = state.world.fHasRun ? simulateGate("F", state.world.fSignal, state.world.fEdge) : null;
+    controls = `
+      <div class="c1-console">
+        <div class="c1-row">
+          <span class="inspect-label">浮井閘門 F</span>
+          <button class="btn-ghost ${fUiSignal === "shade" ? "is-selected" : ""}" data-f-sig="shade">影</button>
+          <button class="btn-ghost ${fUiSignal === "water" ? "is-selected" : ""}" data-f-sig="water">水</button>
+          <span class="c1-sep">|</span>
+          <button class="btn-ghost ${fUiEdge === "rise" ? "is-selected" : ""}" data-f-edge="rise">始</button>
+          <button class="btn-ghost ${fUiEdge === "fall" ? "is-selected" : ""}" data-f-edge="fall">止</button>
+          <button class="btn-primary" data-ins="f-run">壓柄執行</button>
+          <button class="btn-ghost" data-ins="f-reset">重置</button>
+        </div>
+        ${
+          sim
+            ? `<div class="c1-beats">${sim.beats
+                .map(
+                  (b) =>
+                    `<span class="c1-beat ${b.gateOpen ? "is-open" : ""}"><b>${b.beat}</b> ${b.value} · ${b.eventLabel}</span>`,
+                )
+                .join("")}</div>`
+            : ""
+        }
+      </div>
+    `;
+  } else if (id === "p7-thirteenth-slot") {
+    controls = `
+      <span class="inspect-label">第十三格暗槽</span>
+      <button class="btn-accent" data-ins="open-13th">${state.world.thirteenthOpened ? "檢視空名牌" : "將手對準凹痕"}</button>
+    `;
   } else {
     controls = `<span class="inspect-label">${inspected.label}</span>`;
   }
@@ -865,6 +1004,122 @@ function renderInspectUI(): void {
   uiRoot.querySelector("[data-ins='ast-next']")?.addEventListener("click", () => applyAstrolabeStep(1));
   uiRoot.querySelector("[data-ins='ast-activate']")?.addEventListener("click", triggerAstrolabeActivate);
   uiRoot.querySelector("[data-ins='toggle-silver']")?.addEventListener("click", toggleSilverSight);
+
+  // Chapter 1 inspect bindings
+  uiRoot.querySelector("[data-ins='e0-open']")?.addEventListener("click", () => {
+    const res = openE0SideDoor(state, silverSight);
+    showToast(res.toast, 4.0);
+    if (res.solvedNow) playStoneSlide();
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelector("[data-ins='p1-rivet']")?.addEventListener("click", () => {
+    const res = setP1MirrorState(state, !state.world.p1RivetLeft, state.world.p1NotchUp);
+    playClick(460);
+    showToast(res.toast, 3.6);
+    if (res.solvedNow) playChime(587, 0.8);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelector("[data-ins='p1-notch']")?.addEventListener("click", () => {
+    const res = setP1MirrorState(state, state.world.p1RivetLeft, !state.world.p1NotchUp);
+    playClick(500);
+    showToast(res.toast, 3.6);
+    if (res.solvedNow) playChime(587, 0.8);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelector("[data-ins='p2-up']")?.addEventListener("click", () => {
+    const res = dragP2Float(state, true, env.captureThumbnail());
+    playClick(520);
+    showToast(res.toast, 3.8);
+    if (res.solvedNow) playChime(659, 0.9);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelector("[data-ins='p2-down']")?.addEventListener("click", () => {
+    const res = dragP2Float(state, false, env.captureThumbnail());
+    playClick(340);
+    showToast(res.toast, 3.8);
+    if (res.solvedNow) playChime(659, 0.9);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelectorAll<HTMLButtonElement>("[data-k-sig]").forEach((b) => {
+    b.addEventListener("click", () => {
+      kUiSignal = b.getAttribute("data-k-sig") as GateSignal;
+      renderInspectUI();
+    });
+  });
+  uiRoot.querySelectorAll<HTMLButtonElement>("[data-k-edge]").forEach((b) => {
+    b.addEventListener("click", () => {
+      kUiEdge = b.getAttribute("data-k-edge") as GateEdge;
+      renderInspectUI();
+    });
+  });
+  uiRoot.querySelector("[data-ins='k-run']")?.addEventListener("click", () => {
+    const res = runStationK(state, kUiSignal, kUiEdge, env.captureThumbnail());
+    playClick(res.solvedNow ? 660 : 310);
+    if (res.solvedNow) playChime(740, 1.1);
+    showToast(res.toast, 4.4);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelector<HTMLSelectElement>("#p5-print-c")?.addEventListener("change", (e) => {
+    p5PrintCompound = (e.target as HTMLSelectElement).value;
+  });
+  uiRoot.querySelector<HTMLSelectElement>("#p5-print-b")?.addEventListener("change", (e) => {
+    p5PrintBeat = Number((e.target as HTMLSelectElement).value);
+  });
+  uiRoot.querySelector<HTMLSelectElement>("#p5-hook-c")?.addEventListener("change", (e) => {
+    p5HookCompound = (e.target as HTMLSelectElement).value;
+  });
+  uiRoot.querySelector<HTMLSelectElement>("#p5-hook-b")?.addEventListener("change", (e) => {
+    p5HookBeat = Number((e.target as HTMLSelectElement).value);
+  });
+  uiRoot.querySelector("[data-ins='p5-verify']")?.addEventListener("click", () => {
+    const res = verifyP5Calibration(state, p5PrintCompound, p5PrintBeat, p5HookCompound, p5HookBeat);
+    if (res.solvedNow) playChime(698, 1.0);
+    else playClick(280);
+    showToast(res.toast, 4.2);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelectorAll<HTMLButtonElement>("[data-f-sig]").forEach((b) => {
+    b.addEventListener("click", () => {
+      fUiSignal = b.getAttribute("data-f-sig") as "shade" | "water";
+      renderInspectUI();
+    });
+  });
+  uiRoot.querySelectorAll<HTMLButtonElement>("[data-f-edge]").forEach((b) => {
+    b.addEventListener("click", () => {
+      fUiEdge = b.getAttribute("data-f-edge") as GateEdge;
+      renderInspectUI();
+    });
+  });
+  uiRoot.querySelector("[data-ins='f-run']")?.addEventListener("click", () => {
+    const res = runStationF(state, fUiSignal, fUiEdge, env.captureThumbnail());
+    playClick(res.solvedNow ? 660 : 310);
+    if (res.solvedNow) playChime(784, 1.1);
+    showToast(res.toast, 4.4);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelector("[data-ins='f-reset']")?.addEventListener("click", () => {
+    resetStationF(state);
+    playClick(300);
+    persist();
+    renderUI();
+  });
+  uiRoot.querySelector("[data-ins='open-13th']")?.addEventListener("click", () => {
+    const res = openThirteenthSlot(state, env.captureThumbnail());
+    playAwakeningChord();
+    showToast(res.toast, 5.0);
+    persist();
+    setTimeout(() => {
+      if (state.chapter1Ended) setMode("ending");
+    }, 600);
+  });
 }
 
 function renderTitleUI(): void {
@@ -1078,11 +1333,16 @@ function renderMenuUI(): void {
 }
 
 function renderEndingUI(): void {
+  const isCh1 = state.chapter1Ended;
   uiRoot.innerHTML = `
     <div class="ending-overlay" role="dialog" aria-label="結局">
       <div class="ending-card">
-        <h2>銀枝重明</h2>
-        <p>當「昔」的銀紋再次映成「今」的正像，<br/>沉睡於穹頂之下的銀樹緩緩甦醒。<br/>陽光穿透石拱，時間的枝條仍在向遠方靜靜延伸。</p>
+        <h2>${isCh1 ? "第十三道影子" : "銀枝重明"}</h2>
+        <p>${
+          isCh1
+            ? "梯廂停下，十三格藏書口緩緩滑開。<br/>前十二格皆有署名，唯有最後一格的名牌從內側被取走了。<br/>本篇回答了照片為何少了一個人；真正的旅程才正要開始。"
+            : "當「昔」的銀紋再次映成「今」的正像，<br/>沉睡於穹頂之下的銀樹緩緩甦醒。<br/>陽光穿透石拱，時間的枝條仍在向遠方靜靜延伸。"
+        }</p>
         <div class="ending-time">本次探索時間：${formatPlayTime(state.playTimeSec)}</div>
         <div class="title-actions">
           <button class="btn-primary" data-end="explore">繼續自由漫遊</button>
@@ -1130,9 +1390,16 @@ function renderUI(): void {
       },
     });
   } else if (mode === "journal") {
-    journalView.render(uiRoot, state, {
-      onClose: () => setMode("explore"),
+    journalView.render(uiRoot, state, notesData, {
+      onClose: () => {
+        saveNotesStore(notesData);
+        setMode("explore");
+      },
       onSave: () => persist(),
+      onJumpNode: (nodeId) => {
+        worldTreeView.focusNode(nodeId);
+        setMode("tree");
+      },
     });
   } else if (mode === "menu") {
     renderMenuUI();
@@ -1290,6 +1557,9 @@ function frame(now: number): void {
     lightBeamSolved: state.world.lightBeamSolved,
     silverSightAwakened: state.knowledge.silverSightAwakened,
     astrolabeSolved: state.world.astrolabeSolved,
+    e0SideDoorOpen: state.world.e0SideDoorOpen,
+    canOpenE0: canOpenE0SideDoor(state),
+    liftUnlocked: state.world.liftUnlocked,
     silverBlend,
   });
 

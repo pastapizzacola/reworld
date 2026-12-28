@@ -23,4 +23,9 @@
 - **新增模組與設定**：`src/fullscreen.ts`（標準＋`webkit` Fullscreen API、靜默橫向鎖定、iOS 降級引導）、`index.html` 內嵌 data URI Web App Manifest（`standalone` + `landscape`）、`src/scene/renderer.ts` 監聽 `fullscreenchange` / `webkitfullscreenchange` 即時重算畫布尺寸。
 - **已跑驗證**：單元測試 7/7、建置與單檔 `REWORLD-v0.2.2.html`（609 KB）、觸控＋全螢幕＋iOS 降級 E2E（7 張截圖，零錯誤零 404）與 `release-check.mjs` 全過。
 
+## v0.4.0 更新摘要（2026-12-28，分支 `mobile-touch`）
+- **新增模組**：`src/branchScript.ts`（35 字根／24 有序合字，舊 8 字委派 `src/glyphs.ts`）、`src/chapter1.ts`（四拍離散演算、嚴格 `E0` 歷史守門、P1–P7、`compareSiblingNodes` 與三級提示）、`src/notesStore.ts`（`reworld.v04.notes` 多頁雙向連結筆記＋無截斷唯讀遷移）。
+- **場景與存檔升級**：`src/state.ts`（`schemaVersion: 2`，新增 `court` / `exposure` / `well`）、`src/save.ts`（`reworld.v04.save` 唯讀遷移 `reworld.v02.save`）、`src/scene/architecture.ts`（封閉庭院直通浮井牆縫、輕量化光帶）、`src/timeline.ts`（分支與「同源比較」）、`src/journal.ts`（合字臺與即時雙向連結面板）。
+- **已跑驗證**：`verify.py` 等價驗證、單元測試 13/13、建置與單檔 `REWORLD-v0.4.0.html`（677 KB）、`chapter1-e2e.mjs`（exit 0，6 張截圖，零錯誤零 404）、`release-check.mjs` 與 `touch-e2e.mjs` 回歸全過；`dist/` 稽核零 `REWORLD-Silver/` 洩漏。
+
 交付同步更新 [[REWORLD-本次交付|本次交付]]、[[REWORLD-版本與進度|版本與進度]]、[[REWORLD-驗收清單|驗收清單]]。

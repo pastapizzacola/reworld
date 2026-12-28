@@ -1,8 +1,8 @@
 Browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
-URL: http://127.0.0.1:5307/
+URL: http://127.0.0.1:5141/
 [02] Portrait phone orientation hint captured
 PASS: Touch HUD auto-active, all 5 buttons >=44x44px, manifest & fullscreen button ok [01 captured]
-PASS: Virtual joystick moved 1.85m with auto-sprint active
+PASS: Virtual joystick moved 1.97m with auto-sprint active
 PASS: Right-half drag look rotated yaw (0.00 -> 0.34)
 PASS: Simultaneous multi-touch moved 1.09m & turned 0.25rad
 PASS: Single-finger touch rotated Sundial without moving camera [03 captured]

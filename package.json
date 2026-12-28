@@ -1,6 +1,6 @@
 {
   "name": "reworld",
-  "version": "0.2.2",
+  "version": "0.4.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -10,6 +10,7 @@
     "standalone": "node scripts/standalone.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "test:touch": "node tests/touch-e2e.mjs",
+    "test:chapter1": "node tests/chapter1-e2e.mjs",
     "test:release": "node tests/release-check.mjs",
     "serve:lan": "node scripts/serve-lan.mjs",
     "package": "node scripts/package-release.mjs",

@@ -1,0 +1,11 @@
+PASS: Legacy reworld.v02.save (5520 chars) migrated cleanly with 0 truncation & 0 duplicates
+PASS: Original Sanctum n0..n5 cleared via real inputs
+PASS: Rewound to n0 while ended=true -> astrolabeSolved=false, E0 remains closed
+PASS: Rewound to n4-sanctum -> physical E0 interaction refused with '銀樹曾經開花'
+Saved evidence/v0.4.0/01-court-garden.png
+Saved evidence/v0.4.0/02-exposure-k-console.png
+Saved evidence/v0.4.0/03-branching-tree-diff.png
+Saved evidence/v0.4.0/04-journal-compound-workbench.png
+Saved evidence/v0.4.0/05-journal-linked-notes.png
+Saved evidence/v0.4.0/06-well-thirteenth-ending.png
+PASS: Chapter 1 full E2E completed with 0 console/page/404 errors!

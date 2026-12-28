@@ -30,6 +30,16 @@
 - [x] 模擬 iOS Safari 無 Fullscreen API 時點擊不報錯，正常顯示與關閉「加入主畫面」引導提示，視窗調整比例正確。（`evidence/v0.2.2/touch-e2e.txt`、`07-ios-fullscreen-hint.png`）
 - [x] `dist/` HTTP、`REWORLD-v0.2.2.html` HTTP 與 `file://` 全過，零錯誤零 404。（`evidence/v0.2.2/release-check.txt`）
 
+## v0.4.0 第一章《第十三道影子》自動化驗證（2026-12-28）
+
+- [x] `verify.py` 等價驗證（35 字根／24 合字／`legacyIndex`／對稱 `pair`／全部 SVG／兩站唯一解）。
+- [x] 單元測試 13/13 全過（`evidence/v0.4.0/unit.txt`）。
+- [x] 舊存檔 `reworld.v02.save`（5,520 字元）無截斷單次遷移，且不覆寫舊檔或 `reworld.v01*`（`unit.txt`、`chapter1-e2e.txt`）。
+- [x] 回溯至 `n0-arrival` 與 `n4-sanctum` 時，續篇側門嚴格維持關閉（`chapter1-e2e.txt`）。
+- [x] 零筆記完整真實輸入通關 E0→P1→P2→兩次基準實驗→同源比較→P5→改寫閘律→浮井→第十三格，零錯誤零 404（`evidence/v0.4.0/chapter1-e2e.txt`）。
+- [x] 合字臺順序敏感驗證與雙向連結筆記（建立／`[[連結]]`／反連／改名同步／JSON 匯入副本防撞名）通過。
+- [x] `dist/` HTTP、`REWORLD-v0.4.0.html` HTTP、`file://` 與 `touch-e2e.mjs` 回歸全過（`evidence/v0.4.0/release-check.txt`）。
+
 ## 尚未驗證（需真人／實體裝置）
 
 - [ ] 實體 GPU 幀率、Pointer Lock 實際滑鼠手感與右鍵長拖曳體感。

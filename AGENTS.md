@@ -10,13 +10,13 @@
 5. （含劇透）[SOLUTION.md](SOLUTION.md) — 僅在調整謎題邏輯或測試腳本時查閱
 
 ## 核心不變量（不可破壞）
-- **唯讀保護**：禁止修改 `REWORLD-v0.1.2-ref/` 內任何檔案。
-- **獨立存檔命名空間**：新版存檔鍵固定為 `reworld.v02.save`，不得讀取、寫入或刪除 `reworld.v01*`。
+- **唯讀保護**：禁止修改 `REWORLD-v0.1.2-ref/` 與 `REWORLD-Silver/` 內任何檔案；且嚴禁將 `REWORLD-Silver/`、`SOLUTION.md` 或內部筆記複製或打包進 `dist/` 或公開 GitHub Pages 目錄。
+- **獨立存檔命名空間**：新版存檔鍵固定為 `reworld.v04.save`（世界狀態）與 `reworld.v04.notes`（獨立多頁自由筆記）；首次載入僅可唯讀讀取 `reworld.v02.save`（禁止覆寫或重複匯入），不得讀取、寫入或刪除 `reworld.v01*`。
 - **純離線、零付費 API**：所有模型、貼圖、字形與音效須由程式本機產生，不得引入外部 CDN 或付費服務。
-- **單檔建置契約**：維持 Vite 單一 JS + 單一 CSS 輸出（不含 `rel="modulepreload"`），確保 `scripts/standalone.mjs` 可產出離線 `REWORLD-v0.2.0.html`。
+- **單檔建置契約**：維持 Vite 單一 JS + 單一 CSS 輸出（不含 `rel="modulepreload"`），確保 `scripts/standalone.mjs` 可產出離線 `REWORLD-v0.4.0.html`。
 - **雙軌輸入與右鍵保護**：保留 Pointer Lock 主控與右鍵拖曳／方向鍵備援；遊戲區攔截 `contextmenu`，輸入框內維持正常文字選取與編輯，且輸入時不得觸發移動或快捷鍵。
-- **世界樹與筆記分離**：`T` 預覽不得修改狀態；回溯只還原 `world`，必須完整保留 `knowledge` 與最遠進度快照；`J` 不讀取外部 Obsidian 資料，亦不自動公布謎題答案。
-- **Obsidian 保護**：增量更新 `REWORLD-Notes/`，永遠保留 `進度/我的試玩.md` 原文、`附件/v0.1.2/` 與原有雙向連結。
+- **世界樹與筆記分離**：`T` 預覽不得修改狀態；回溯只還原 `world`，必須完整保留 `knowledge` 與最遠進度快照；`E0` 續篇側門僅限當前歷史已達 `n5-awakened` 且 `astrolabeSolved === true`；`J` 不讀取外部 Obsidian 資料，亦不自動公布謎題答案。
+- **Obsidian 保護**：增量更新 `REWORLD-Notes/`，永遠保留 `進度/REWORLD-我的試玩.md` 原文、`附件/v0.1.2/` 與原有雙向連結。
 
 ## 常用指令（Windows PowerShell）
 - 單元測試：`node --import tsx --test tests/*.test.ts`

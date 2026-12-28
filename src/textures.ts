@@ -1,6 +1,7 @@
 // Procedural CanvasTextures & ancient stele illustrations for RE:WORLD v0.2.0
 // Zero external images — 100% deterministic offline generation.
 import * as THREE from "three";
+import { drawBranchGlyphCanvas, drawCompoundCanvas, drawPlaqueFrame } from "./branchScript";
 import {
   GLYPH_ORDER,
   drawGlyphCanvas,
@@ -62,6 +63,12 @@ export interface TextureBundle {
   drumFace(id: GlyphId): THREE.CanvasTexture;
   astrolabeRingFace(radiusLabel: string): THREE.CanvasTexture;
   glowSprite: THREE.CanvasTexture;
+  p1MirrorPlaque: THREE.CanvasTexture;
+  p2FloatRuler: THREE.CanvasTexture;
+  stationKPanel: THREE.CanvasTexture;
+  stationFPanel: THREE.CanvasTexture;
+  devRackTex: THREE.CanvasTexture;
+  thirteenthWallTex: THREE.CanvasTexture;
 }
 
 function makeTravertine(): THREE.CanvasTexture {
@@ -692,6 +699,109 @@ function makeGlowSprite(): THREE.CanvasTexture {
   return finalizeTex(c);
 }
 
+function makeP1MirrorPlaque(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 320);
+  ctx.fillStyle = "#e8e1d2";
+  ctx.fillRect(0, 0, 512, 320);
+  drawPlaqueFrame(ctx, 26, 26, 460, 268, "#4c5f72", { lineWidth: 5 });
+  drawCompoundCanvas(ctx, 2, 6, 165, 162, 168, "#1c3648", { frameColor: "#3b6594" });
+  drawCompoundCanvas(ctx, 1, 6, 355, 162, 168, "#7d5b20", { frameColor: "#a67c2c" });
+  return finalizeTex(c);
+}
+
+function makeP2FloatRuler(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 512);
+  ctx.fillStyle = "#f2eee6";
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.strokeStyle = "#8a7a60";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(18, 18, 220, 476);
+  // Waterline datum marker
+  ctx.strokeStyle = "#3f8d9c";
+  ctx.lineWidth = 6;
+  ctx.setLineDash([12, 8]);
+  ctx.beginPath();
+  ctx.moveTo(28, 256);
+  ctx.lineTo(228, 256);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Rise tooth (始) above waterline, Fall tooth (止) below
+  drawBranchGlyphCanvas(ctx, "G09", 128, 138, 102, "#1f4e5f", { strokeWidth: 3 });
+  drawBranchGlyphCanvas(ctx, "G10", 128, 374, 102, "#7d5b20", { strokeWidth: 3 });
+  return finalizeTex(c);
+}
+
+function makeStationPanel(station: "K" | "F"): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 320);
+  ctx.fillStyle = "#182838";
+  ctx.fillRect(0, 0, 512, 320);
+  ctx.strokeStyle = station === "K" ? "#8fe1d3" : "#a9d8ff";
+  ctx.lineWidth = 5;
+  ctx.strokeRect(16, 16, 480, 288);
+  // Fixed tail glyphs: 則 · 啟 · 門
+  drawBranchGlyphCanvas(ctx, "G11", 252, 136, 72, "#dcebff", { strokeWidth: 2.8 });
+  drawBranchGlyphCanvas(ctx, "G12", 342, 136, 72, "#dcebff", { strokeWidth: 2.8 });
+  drawBranchGlyphCanvas(ctx, "G05", 430, 136, 72, "#dcebff", { strokeWidth: 2.8 });
+  // Empty two editable slots outlined on left
+  ctx.strokeStyle = "#f5cd83";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 5]);
+  ctx.strokeRect(42, 94, 78, 84);
+  ctx.strokeRect(130, 94, 78, 84);
+  ctx.setLineDash([]);
+  // Beat scale 0 1 2 3 along bottom
+  ctx.fillStyle = "#9aa9b9";
+  ctx.font = "bold 22px sans-serif";
+  ctx.textAlign = "center";
+  for (let i = 0; i < 4; i++) {
+    const bx = 92 + i * 108;
+    ctx.strokeStyle = "#3c5970";
+    ctx.strokeRect(bx - 36, 224, 72, 48);
+    ctx.fillText(String(i), bx, 256);
+  }
+  return finalizeTex(c);
+}
+
+function makeDevRackTex(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 320);
+  ctx.fillStyle = "#222e3d";
+  ctx.fillRect(0, 0, 512, 320);
+  ctx.strokeStyle = "#9db5ca";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(14, 14, 484, 292);
+  drawCompoundCanvas(ctx, 2, 6, 152, 158, 176, "#dcebff", { frameColor: "#8fe1d3" });
+  drawCompoundCanvas(ctx, 7, 6, 360, 158, 176, "#f5cd83", { frameColor: "#dcc18a" });
+  return finalizeTex(c);
+}
+
+function makeThirteenthWallTex(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 256);
+  ctx.fillStyle = "#162432";
+  ctx.fillRect(0, 0, 512, 256);
+  // 13 carved rectangular name slots (12 filled, 13th hollow from inside)
+  for (let i = 0; i < 13; i++) {
+    const col = i % 7;
+    const row = Math.floor(i / 7);
+    const sx = 32 + col * 64;
+    const sy = 40 + row * 94;
+    if (i < 12) {
+      ctx.fillStyle = "#a68b5b";
+      ctx.fillRect(sx, sy, 48, 72);
+      ctx.strokeStyle = "#dcc18a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx + 6, sy + 8, 36, 56);
+    } else {
+      // 13th empty carved recess
+      ctx.fillStyle = "#080f1b";
+      ctx.fillRect(sx, sy, 48, 72);
+      ctx.strokeStyle = "#8fe1d3";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(sx, sy, 48, 72);
+    }
+  }
+  return finalizeTex(c);
+}
+
 export function createTextures(): TextureBundle {
   const drumCache = new Map<GlyphId, THREE.CanvasTexture>();
   const ringCache = new Map<string, THREE.CanvasTexture>();
@@ -728,5 +838,11 @@ export function createTextures(): TextureBundle {
       return t;
     },
     glowSprite: makeGlowSprite(),
+    p1MirrorPlaque: makeP1MirrorPlaque(),
+    p2FloatRuler: makeP2FloatRuler(),
+    stationKPanel: makeStationPanel("K"),
+    stationFPanel: makeStationPanel("F"),
+    devRackTex: makeDevRackTex(),
+    thirteenthWallTex: makeThirteenthWallTex(),
   };
 }

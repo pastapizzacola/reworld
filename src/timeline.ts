@@ -1,4 +1,7 @@
-// Silver Horizontal World Tree (T) — single main timeline with organic silver glow
+// Branching Silver Horizontal World Tree (T)
+// Shows ONLY discovered historical nodes, true organic branches under c1-k-origin,
+// preview-before-rewind, return-to-origin (K), return-to-furthest, and same-origin diff drawer.
+import { compareSiblingNodes } from "./chapter1";
 import { isRewound } from "./puzzles";
 import { ROOM_LABELS, type GameState, type TimelineNode } from "./state";
 
@@ -16,6 +19,12 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+interface NodeCoord {
+  node: TimelineNode;
+  x: number;
+  y: number;
+}
+
 export class WorldTreeView {
   private selectedNodeId: string | null = null;
   private panX = 0;
@@ -29,6 +38,9 @@ export class WorldTreeView {
   private activeContainer: HTMLElement | null = null;
   private activePointerId: number | null = null;
   private globalsBound = false;
+  private showDiff = false;
+  private diffA = "c1-k-sun-rise";
+  private diffB = "c1-k-echo-rise";
 
   private readonly onWindowMove = (e: PointerEvent): void => {
     if (!this.dragging || !this.activeContainer) return;
@@ -44,6 +56,68 @@ export class WorldTreeView {
     this.activePointerId = null;
   };
 
+  private computeLayout(nodes: TimelineNode[], svgW: number, svgH: number): NodeCoord[] {
+    const midY = svgH * 0.5;
+    const coords = new Map<string, { x: number; y: number }>();
+
+    // Spine nodes (original mainline + c1-k-origin)
+    const spineOrder = [
+      "n0-arrival",
+      "n1-gate",
+      "n2-light",
+      "n3-script",
+      "n4-sanctum",
+      "n5-awakened",
+      "c1-k-origin",
+    ];
+    const spine = spineOrder
+      .map((id) => nodes.find((n) => n.nodeId === id))
+      .filter((n): n is TimelineNode => Boolean(n));
+
+    const hasBranches = nodes.some((n) => n.parentId === "c1-k-origin");
+    const spineSpan = hasBranches ? Math.min(760, svgW * 0.62) : Math.min(920, (spine.length - 1) * 180);
+    const startX = hasBranches ? 82 : Math.max(120, (svgW - spineSpan) * 0.5);
+
+    spine.forEach((n, i) => {
+      const t = spine.length <= 1 ? 0 : i / (spine.length - 1);
+      const x = spine.length === 1 ? svgW * 0.34 : startX + t * spineSpan;
+      const y = midY + Math.sin(i * 1.1) * 24;
+      coords.set(n.nodeId, { x, y });
+    });
+
+    // K-origin branch children fan vertically along organic curves
+    const kOrigin = coords.get("c1-k-origin") ?? { x: startX + spineSpan, y: midY };
+    const kSun = nodes.find((n) => n.nodeId === "c1-k-sun-rise");
+    const kEcho = nodes.find((n) => n.nodeId === "c1-k-echo-rise");
+    const kShade = nodes.find((n) => n.nodeId === "c1-k-shade-fall");
+
+    if (kSun) coords.set(kSun.nodeId, { x: kOrigin.x + 128, y: midY - 102 });
+    if (kShade) coords.set(kShade.nodeId, { x: kOrigin.x + 138, y: midY });
+    if (kEcho) coords.set(kEcho.nodeId, { x: kOrigin.x + 128, y: midY + 102 });
+
+    // Continuation after 影止
+    const fNode = nodes.find((n) => n.nodeId === "c1-f-water-fall");
+    const s13Node = nodes.find((n) => n.nodeId === "c1-thirteenth");
+    if (fNode) coords.set(fNode.nodeId, { x: kOrigin.x + 258, y: midY - 14 });
+    if (s13Node) coords.set(s13Node.nodeId, { x: kOrigin.x + 368, y: midY + 6 });
+
+    // Any fallback nodes not yet assigned
+    nodes.forEach((n, idx) => {
+      if (!coords.has(n.nodeId)) {
+        const parentPos = n.parentId ? coords.get(n.parentId) : undefined;
+        coords.set(n.nodeId, {
+          x: parentPos ? parentPos.x + 120 : 120 + idx * 120,
+          y: parentPos ? parentPos.y + 42 : midY,
+        });
+      }
+    });
+
+    return nodes.map((node) => {
+      const p = coords.get(node.nodeId)!;
+      return { node, x: p.x, y: p.y };
+    });
+  }
+
   render(container: HTMLElement, state: GameState, cb: TimelineCallbacks): void {
     const rewound = isRewound(state);
     if (!this.selectedNodeId || !state.nodes.some((n) => n.nodeId === this.selectedNodeId)) {
@@ -53,54 +127,49 @@ export class WorldTreeView {
       (n) => n.nodeId === this.selectedNodeId,
     );
 
-    const svgW = 1200;
-    const svgH = 440;
-    const count = state.nodes.length;
-
-    // Position nodes horizontally left -> right along a gentle organic S-wave
-    const nodeCoords = state.nodes.map((n, i) => {
-      const t = count === 1 ? 0.5 : i / Math.max(1, count - 1);
-      const padL = 130;
-      const padR = 130;
-      const span = Math.max(480, svgW - padL - padR);
-      const x = count === 1 ? svgW * 0.34 : padL + t * Math.min(span, (count - 1) * 185);
-      const wave = Math.sin(i * 1.15) * 34;
-      const y = svgH * 0.5 + wave;
-      return { node: n, x, y };
-    });
-
-    // Organic silver main branch path extending beyond the latest node toward the unknown horizon
-    const last = nodeCoords[nodeCoords.length - 1];
-    const startX = Math.max(36, nodeCoords[0].x - 95);
-    const startY = nodeCoords[0].y + 8;
-
-    let mainPath = `M ${startX.toFixed(1)} ${startY.toFixed(1)} `;
-    const pts = [{ x: startX, y: startY }, ...nodeCoords.map((c) => ({ x: c.x, y: c.y }))];
-    for (let i = 1; i < pts.length; i++) {
-      const prev = pts[i - 1];
-      const curr = pts[i];
-      const cx1 = prev.x + (curr.x - prev.x) * 0.48;
-      const cy1 = prev.y;
-      const cx2 = prev.x + (curr.x - prev.x) * 0.52;
-      const cy2 = curr.y;
-      mainPath += `C ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${cx2.toFixed(1)} ${cy2.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)} `;
+    const kChildren = state.nodes.filter((n) => n.parentId === "c1-k-origin");
+    const canCompare = kChildren.length >= 2;
+    const hasKOrigin = state.nodes.some((n) => n.nodeId === "c1-k-origin");
+    if (canCompare) {
+      if (!kChildren.some((n) => n.nodeId === this.diffA)) this.diffA = kChildren[0].nodeId;
+      if (!kChildren.some((n) => n.nodeId === this.diffB) || this.diffB === this.diffA) {
+        this.diffB = kChildren.find((n) => n.nodeId !== this.diffA)?.nodeId ?? kChildren[0].nodeId;
+      }
     }
-    // Delicate tapering silver extension tip past the latest node
-    const tipX = Math.min(svgW - 40, last.x + 135);
-    const tipY = last.y - 12;
-    const tipPath = `M ${last.x.toFixed(1)} ${last.y.toFixed(1)} C ${(last.x + 55).toFixed(1)} ${(last.y - 2).toFixed(1)}, ${(tipX - 45).toFixed(1)} ${(tipY - 12).toFixed(1)}, ${tipX.toFixed(1)} ${tipY.toFixed(1)}`;
 
-    // Subtle organic silver tendrils branching gracefully (pure visual texture, NO clickable fake branches!)
-    const tendrils = nodeCoords
-      .map((c, idx) => {
-        const up = idx % 2 === 0 ? -1 : 1;
-        const dx = 48 + (idx % 3) * 14;
-        const dy = up * (42 + (idx % 2) * 18);
-        return `<path class="wt-tendril" d="M ${c.x.toFixed(1)} ${c.y.toFixed(1)} Q ${(c.x + dx * 0.45).toFixed(1)} ${(c.y + dy * 0.15).toFixed(1)}, ${(c.x + dx).toFixed(1)} ${(c.y + dy).toFixed(1)}" />`;
+    const svgW = 1280;
+    const svgH = 440;
+    const nodeCoords = this.computeLayout(state.nodes, svgW, svgH);
+    const coordMap = new Map(nodeCoords.map((c) => [c.node.nodeId, c]));
+
+    // Build smooth cubic Bezier edges for every parent -> child link
+    const edgePaths = nodeCoords
+      .map((c) => {
+        if (!c.node.parentId) return "";
+        const parent = coordMap.get(c.node.parentId);
+        if (!parent) return "";
+        const dx = c.x - parent.x;
+        const cx1 = parent.x + dx * 0.48;
+        const cy1 = parent.y;
+        const cx2 = parent.x + dx * 0.52;
+        const cy2 = c.y;
+        const d = `M ${parent.x.toFixed(1)} ${parent.y.toFixed(1)} C ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${cx2.toFixed(1)} ${cy2.toFixed(1)}, ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
+        return `
+          <path class="wt-branch-aura" d="${d}" filter="url(#silverGlow)" />
+          <path class="wt-branch-core" d="${d}" stroke="url(#branchGrad)" />
+          <path class="wt-branch-flow" d="${d}" />
+        `;
       })
       .join("");
 
-    // Sparse ambient floating silver particles
+    // Delicate tapering silver lead-in & horizon tip
+    const rootCoord = coordMap.get(state.nodes[0].nodeId) ?? nodeCoords[0];
+    const startX = Math.max(24, rootCoord.x - 70);
+    const leadPath = `M ${startX.toFixed(1)} ${(rootCoord.y + 8).toFixed(1)} C ${(startX + 26).toFixed(1)} ${(rootCoord.y + 4).toFixed(1)}, ${(rootCoord.x - 24).toFixed(1)} ${rootCoord.y.toFixed(1)}, ${rootCoord.x.toFixed(1)} ${rootCoord.y.toFixed(1)}`;
+    const rightMost = nodeCoords.reduce((a, b) => (b.x > a.x ? b : a), nodeCoords[0]);
+    const tipX = Math.min(svgW - 24, rightMost.x + 88);
+    const tipPath = `M ${rightMost.x.toFixed(1)} ${rightMost.y.toFixed(1)} C ${(rightMost.x + 36).toFixed(1)} ${(rightMost.y - 4).toFixed(1)}, ${(tipX - 32).toFixed(1)} ${(rightMost.y - 10).toFixed(1)}, ${tipX.toFixed(1)} ${(rightMost.y - 12).toFixed(1)}`;
+
     const particles = Array.from({ length: 14 }, (_, i) => {
       const px = 60 + ((i * 89) % (svgW - 120));
       const py = 48 + ((i * 67) % (svgH - 96));
@@ -114,15 +183,17 @@ export class WorldTreeView {
         const isCurrent = node.nodeId === state.activeNodeId;
         const isFurthest = node.nodeId === state.furthestNodeId;
         const isSelected = node.nodeId === this.selectedNodeId;
+        const isBranch = node.parentId === "c1-k-origin";
+        const labelOffset = node.nodeId === "c1-k-sun-rise" ? -24 : 32;
         return `
-          <g class="wt-node ${isCurrent ? "is-current" : ""} ${isSelected ? "is-selected" : ""}" data-node-id="${escapeHtml(node.nodeId)}" tabindex="0" role="button" aria-label="${escapeHtml(node.title)}">
-            ${isCurrent ? `<circle class="wt-halo" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="22" />` : ""}
+          <g class="wt-node ${isCurrent ? "is-current" : ""} ${isSelected ? "is-selected" : ""} ${isBranch ? "is-branch" : ""}" data-node-id="${escapeHtml(node.nodeId)}" tabindex="0" role="button" aria-label="${escapeHtml(node.title)}">
+            ${isCurrent ? `<circle class="wt-halo" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="21" />` : ""}
             ${isFurthest && rewound ? `<circle class="wt-furthest-ring" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16" />` : ""}
-            ${isSelected ? `<circle class="wt-select-ring" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="14" />` : ""}
+            ${isSelected ? `<polygon class="wt-select-diamond" points="${x.toFixed(1)},${(y - 14).toFixed(1)} ${(x + 14).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + 14).toFixed(1)} ${(x - 14).toFixed(1)},${y.toFixed(1)}" />` : ""}
             <circle class="wt-hit" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="26" />
             <circle class="wt-dot-glow" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${isCurrent ? 9 : 7}" />
             <circle class="wt-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${isCurrent ? 5.2 : 4.2}" />
-            <text class="wt-label ${isSelected || isCurrent ? "show" : ""}" x="${x.toFixed(1)}" y="${(y + 34).toFixed(1)}" text-anchor="middle">${escapeHtml(node.title)}</text>
+            <text class="wt-label ${isSelected || isCurrent || isBranch ? "show" : ""}" x="${x.toFixed(1)}" y="${(y + labelOffset).toFixed(1)}" text-anchor="middle">${escapeHtml(node.title)}</text>
           </g>
         `;
       })
@@ -136,14 +207,54 @@ export class WorldTreeView {
         })
       : "";
 
+    const diffHtml = (() => {
+      if (!this.showDiff || !canCompare) return "";
+      const diff = compareSiblingNodes(state, this.diffA, this.diffB);
+      if (!diff) return "";
+      return `
+        <div class="wt-diff-drawer" id="wt-diff-drawer" role="region" aria-label="同源比較">
+          <div class="wt-diff-head">
+            <span class="wt-diff-title">同源比較 · 最早差異拍：${diff.earliestDiffBeat !== null ? `第 ${diff.earliestDiffBeat} 拍` : "完全相同"}</span>
+            <span class="wt-diff-change">${escapeHtml(diff.changedField)}</span>
+            <button class="btn-ghost" data-wt-action="toggle-diff">收起</button>
+          </div>
+          <div class="wt-diff-pickers">
+            <select id="wt-diff-a" aria-label="比較分支 A">
+              ${kChildren.map((n) => `<option value="${escapeHtml(n.nodeId)}" ${n.nodeId === this.diffA ? "selected" : ""}>${escapeHtml(n.title)}</option>`).join("")}
+            </select>
+            <span>↔</span>
+            <select id="wt-diff-b" aria-label="比較分支 B">
+              ${kChildren.map((n) => `<option value="${escapeHtml(n.nodeId)}" ${n.nodeId === this.diffB ? "selected" : ""}>${escapeHtml(n.title)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="wt-diff-grid">
+            <div class="wt-diff-row is-head"><span>拍</span><span>${escapeHtml(diff.labelA)}</span><span>${escapeHtml(diff.labelB)}</span><span>差異</span></div>
+            ${diff.rows
+              .map(
+                (r) => `
+              <div class="wt-diff-row ${r.differs ? "is-diff" : ""} ${r.beat === diff.earliestDiffBeat ? "is-first" : ""}">
+                <span>第 ${r.beat} 拍</span>
+                <span>訊號 ${r.aSignalVal} · 閘${r.aGate ? "開" : "閉"} · ${escapeHtml(r.aEvent)}</span>
+                <span>訊號 ${r.bSignalVal} · 閘${r.bGate ? "開" : "閉"} · ${escapeHtml(r.bEvent)}</span>
+                <span>${r.beat === diff.earliestDiffBeat ? "△ 最早差異" : r.differs ? "≠" : "＝"}</span>
+              </div>`,
+              )
+              .join("")}
+          </div>
+        </div>
+      `;
+    })();
+
     container.innerHTML = `
       <div class="wt-overlay" role="dialog" aria-label="世界樹">
         <div class="wt-topbar">
           <div class="wt-heading">
             <span class="wt-kicker">世界樹</span>
-            <span class="wt-sub">${rewound ? "已回溯至歷史時刻 · 知識完整保留" : "主世界線"}</span>
+            <span class="wt-sub">${rewound ? "已回溯至歷史時刻 · 知識與筆記完整保留" : "銀白主線與已探索分支"}</span>
           </div>
           <div class="wt-actions">
+            ${canCompare ? `<button class="btn-ghost ${this.showDiff ? "is-selected" : ""}" data-wt-action="toggle-diff">同源比較</button>` : ""}
+            ${hasKOrigin && state.activeNodeId !== "c1-k-origin" ? `<button class="btn-ghost" data-wt-action="rewind-k">回到分歧前 (K)</button>` : ""}
             ${rewound ? `<button class="btn-accent" data-wt-action="return-furthest">返回最遠進度</button>` : ""}
             <button class="btn-ghost" data-wt-action="locate" title="定位目前世界">定位</button>
             <button class="btn-ghost" data-wt-action="zoom-out" aria-label="縮小">−</button>
@@ -152,11 +263,13 @@ export class WorldTreeView {
           </div>
         </div>
 
+        ${diffHtml}
+
         <div class="wt-viewport" id="wt-viewport">
           <svg class="wt-svg" id="wt-svg" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="xMidYMid meet">
             <defs>
               <filter id="silverGlow" x="-30%" y="-30%" width="160%" height="160%">
-                <feGaussianBlur stdDeviation="4.5" result="blur" />
+                <feGaussianBlur stdDeviation="4" result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />
                   <feMergeNode in="SourceGraphic" />
@@ -165,19 +278,17 @@ export class WorldTreeView {
               <linearGradient id="branchGrad" x1="0%" y1="0%" x2="100%" y2="0%">
                 <stop offset="0%" stop-color="#8eb8e0" stop-opacity="0.45" />
                 <stop offset="40%" stop-color="#dcebff" stop-opacity="0.96" />
-                <stop offset="100%" stop-color="#a9d8ff" stop-opacity="0.88" />
+                <stop offset="100%" stop-color="#8fe1d3" stop-opacity="0.9" />
               </linearGradient>
               <linearGradient id="tipGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#a9d8ff" stop-opacity="0.7" />
-                <stop offset="100%" stop-color="#a9d8ff" stop-opacity="0" />
+                <stop offset="0%" stop-color="#8fe1d3" stop-opacity="0.7" />
+                <stop offset="100%" stop-color="#8fe1d3" stop-opacity="0" />
               </linearGradient>
             </defs>
             <g id="wt-transform" transform="translate(${this.panX.toFixed(1)}, ${this.panY.toFixed(1)}) scale(${this.zoom.toFixed(2)})">
               ${particles}
-              ${tendrils}
-              <path class="wt-branch-aura" d="${mainPath}" filter="url(#silverGlow)" />
-              <path class="wt-branch-core" d="${mainPath}" stroke="url(#branchGrad)" />
-              <path class="wt-branch-flow" d="${mainPath}" />
+              <path class="wt-branch-core" d="${leadPath}" stroke="url(#branchGrad)" />
+              ${edgePaths}
               <path class="wt-branch-tip" d="${tipPath}" stroke="url(#tipGrad)" />
               ${nodesSvg}
             </g>
@@ -230,7 +341,6 @@ export class WorldTreeView {
         e.stopPropagation();
         const id = el.getAttribute("data-node-id");
         if (!id) return;
-        // Tap already-selected historical node to confirm rewind immediately; first tap previews only
         if (this.selectedNodeId === id && id !== state.activeNodeId) {
           cb.onConfirmRewind(id);
           return;
@@ -252,7 +362,11 @@ export class WorldTreeView {
         const act = btn.getAttribute("data-wt-action");
         if (act === "close") cb.onClose();
         else if (act === "return-furthest") cb.onReturnFurthest();
-        else if (act === "confirm-rewind") {
+        else if (act === "rewind-k") cb.onConfirmRewind("c1-k-origin");
+        else if (act === "toggle-diff") {
+          this.showDiff = !this.showDiff;
+          this.render(container, state, cb);
+        } else if (act === "confirm-rewind") {
           const target = btn.getAttribute("data-target");
           if (target) cb.onConfirmRewind(target);
         } else if (act === "zoom-in") {
@@ -269,6 +383,15 @@ export class WorldTreeView {
           this.render(container, state, cb);
         }
       });
+    });
+
+    container.querySelector<HTMLSelectElement>("#wt-diff-a")?.addEventListener("change", (e) => {
+      this.diffA = (e.target as HTMLSelectElement).value;
+      this.render(container, state, cb);
+    });
+    container.querySelector<HTMLSelectElement>("#wt-diff-b")?.addEventListener("change", (e) => {
+      this.diffB = (e.target as HTMLSelectElement).value;
+      this.render(container, state, cb);
     });
 
     const viewport = container.querySelector<HTMLElement>("#wt-viewport");
@@ -316,5 +439,9 @@ export class WorldTreeView {
 
   resetSelection(): void {
     this.selectedNodeId = null;
+  }
+
+  focusNode(nodeId: string): void {
+    this.selectedNodeId = nodeId;
   }
 }
