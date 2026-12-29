@@ -9,6 +9,7 @@ import type { TextureBundle } from "../textures";
 import { OBS } from "./coords";
 import type { BeamSegment, OpticalEvaluation } from "./optics";
 import {
+  CHAIR_TOWER_MARK,
   getChairRailZ,
   OBSERVATORY_SLIDE_IDS,
   type ObservatorySnapshot,
@@ -47,6 +48,7 @@ export interface ObservatoryInteractable {
 
 export interface ObservatoryMechanisms {
   items: ObservatoryInteractable[];
+  occluderMeshes: THREE.Object3D[];
   updateVisuals(
     dt: number,
     elapsed: number,
@@ -55,6 +57,21 @@ export interface ObservatoryMechanisms {
     playerHandWorldPos: THREE.Vector3,
     isGrabbingId: ObservatoryInteractId | null,
   ): void;
+}
+
+/** Exact yaw & pitch from seated Observation Chair at CHAIR_TOWER_MARK looking through dual rings to White Tower. */
+export function getTowerSightlineAngles(): { yaw: number; pitch: number } {
+  const eyeX = OBS.CHAIR_RAIL_X;
+  const eyeY = OBS.OPT_FLOOR_Y + 1.28;
+  const eyeZ = getChairRailZ(CHAIR_TOWER_MARK);
+  const dx = OBS.WHITE_TOWER.x - eyeX;
+  const dy = OBS.WHITE_TOWER_NOTCH_Y - eyeY;
+  const dz = OBS.WHITE_TOWER.z - eyeZ;
+  const horiz = Math.hypot(dx, dz) || 1;
+  // Three.js camera forward with YXZ euler (yaw, pitch, 0) is (-sin(yaw)*cos(pitch), sin(pitch), -cos(yaw)*cos(pitch))
+  const yaw = Math.atan2(-dx, -dz);
+  const pitch = Math.atan2(dy, horiz);
+  return { yaw, pitch };
 }
 
 function makeCanvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -194,6 +211,7 @@ export function buildObservatoryMechanisms(
   scene.add(root);
 
   const items: ObservatoryInteractable[] = [];
+  const occluderMeshes: THREE.Object3D[] = [];
 
   const bronzeMat = new THREE.MeshStandardMaterial({
     map: tex.bronze,
@@ -320,7 +338,9 @@ export function buildObservatoryMechanisms(
   root.add(westDoorPivot);
   const westDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.2, 2.4), darkWoodMat);
   westDoorPanel.position.set(0, 1.6, 1.2);
+  westDoorPanel.userData.obsInteractId = "obs-west-door";
   westDoorPivot.add(westDoorPanel);
+  occluderMeshes.push(westDoorPanel);
   const westDoorBand = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 2.36), bronzeMat);
   westDoorBand.position.set(0, 1.5, 1.2);
   westDoorPivot.add(westDoorBand);
@@ -337,18 +357,20 @@ export function buildObservatoryMechanisms(
   colliders.push(westDoorCollider);
 
   const northDoorPivot = new THREE.Group();
-  northDoorPivot.position.set(OBS.NORTH_DOOR_X - 1.2, OBS.OPT_LOFT_Y, OBS.NORTH_DOOR_Z);
+  northDoorPivot.position.set(OBS.NORTH_DOOR_X - 0.9, OBS.OPT_LOFT_Y, OBS.NORTH_DOOR_Z);
   root.add(northDoorPivot);
-  const northDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.8, 0.24), darkWoodMat);
-  northDoorPanel.position.set(1.2, 1.4, 0);
+  const northDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.8, 0.24), darkWoodMat);
+  northDoorPanel.position.set(0.9, 1.4, 0);
+  northDoorPanel.userData.obsInteractId = "obs-north-latch";
   northDoorPivot.add(northDoorPanel);
-  const northLatchBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.14), bronzeMat);
-  northLatchBar.position.set(1.2, 1.35, -0.2);
+  occluderMeshes.push(northDoorPanel);
+  const northLatchBar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.14), bronzeMat);
+  northLatchBar.position.set(0.9, 1.35, -0.2);
   northDoorPivot.add(northLatchBar);
   const northDoorCollider: Collider = {
     id: "obs-north-door-col",
-    minX: OBS.NORTH_DOOR_X - 1.25,
-    maxX: OBS.NORTH_DOOR_X + 1.25,
+    minX: OBS.NORTH_DOOR_X - 0.95,
+    maxX: OBS.NORTH_DOOR_X + 0.95,
     minZ: OBS.NORTH_DOOR_Z - 0.3,
     maxZ: OBS.NORTH_DOOR_Z + 0.3,
     minY: OBS.OPT_LOFT_Y,
@@ -446,15 +468,32 @@ export function buildObservatoryMechanisms(
   backPlate.rotation.y = Math.PI / 2;
   chairG.add(backPlate);
 
-  // Dual concentric bronze sighting rings on NW window niche (aligned to White Tower from chair 0.78!)
-  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.035, 6, 20), bronzeMat);
-  ring1.position.set(-13.6, 5.65, -47.85);
-  ring1.rotation.y = Math.PI / 2 - 0.55;
+  // Dual concentric bronze sighting rings mathematically aligned along the exact 3D ray
+  // from seated Observation Chair (CHAIR_TOWER_MARK) to the White Tower glowing notch! (P1-02)
+  const towerEye = new THREE.Vector3(OBS.CHAIR_RAIL_X, OBS.OPT_FLOOR_Y + 1.28, getChairRailZ(CHAIR_TOWER_MARK));
+  const towerTarget = new THREE.Vector3(OBS.WHITE_TOWER.x, OBS.WHITE_TOWER_NOTCH_Y, OBS.WHITE_TOWER.z);
+  const towerDir = towerTarget.clone().sub(towerEye).normalize();
+
+  const ring1Pos = towerEye.clone().addScaledVector(towerDir, 2.5);
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.028, 8, 24), bronzeMat);
+  ring1.position.copy(ring1Pos);
+  ring1.lookAt(towerTarget);
   root.add(ring1);
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 6, 20), bronzeMat);
-  ring2.position.set(-14.7, 5.88, -48.35);
-  ring2.rotation.y = Math.PI / 2 - 0.55;
+  // Slender bronze suspension rod from ceiling beam down to ring1
+  const r1RodH = Math.max(0.4, OBS.OPT_ROOF_Y - 0.4 - (ring1Pos.y + 0.24));
+  const r1Rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, r1RodH, 6), agedBronzeMat);
+  r1Rod.position.set(ring1Pos.x, ring1Pos.y + 0.24 + r1RodH / 2, ring1Pos.z);
+  root.add(r1Rod);
+
+  const ring2Pos = towerEye.clone().addScaledVector(towerDir, 5.2);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.032, 8, 24), bronzeMat);
+  ring2.position.copy(ring2Pos);
+  ring2.lookAt(towerTarget);
   root.add(ring2);
+  const r2RodH = Math.max(0.4, OBS.OPT_ROOF_Y - 0.4 - (ring2Pos.y + 0.36));
+  const r2Rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, r2RodH, 6), agedBronzeMat);
+  r2Rod.position.set(ring2Pos.x, ring2Pos.y + 0.36 + r2RodH / 2, ring2Pos.z);
+  root.add(r2Rod);
 
   items.push({
     id: "obs-chair",
@@ -564,16 +603,40 @@ export function buildObservatoryMechanisms(
   }
 
   // =========================================================================
-  // 05 SEALED PROJECTION WALL, CARVED FRAME, OFFICIAL 3:2 MURAL & RUBBING
+  // 05 LINKED PROJECTION PANEL, CARVED FRAME, OFFICIAL 3:2 MURAL & RUBBING (P0-03, P1-03)
+  // Flush on solid West Wall (z = -45.2, completely clear of West Door at z = -49.0!)
   // =========================================================================
   const projWallMat = new THREE.MeshStandardMaterial({
-    color: "#222930",
-    roughness: 0.92,
+    color: "#171e26",
+    roughness: 0.94,
     metalness: 0.05,
   });
-  const projWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.0, 3.3), projWallMat);
-  projWall.position.set(OBS.PROJ_WALL_X, 6.0, -45.6); // Grounded cleanly to y=4.0, leaves NW White Tower window z=-48.3 wide open!
+  const projWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 3.3), projWallMat);
+  projWall.position.set(OBS.PROJ_WALL_X, 7.45, OBS.PROJ_WALL_Z);
   root.add(projWall);
+  occluderMeshes.push(projWall);
+  // Real solid collider for Projection Panel so player can never clip through it (P0-03)
+  colliders.push({
+    id: "obs-proj-wall-col",
+    minX: OBS.PROJ_WALL_X - 0.3,
+    maxX: OBS.PROJ_WALL_X + 0.14,
+    minZ: OBS.PROJ_WALL_Z - 1.65,
+    maxZ: OBS.PROJ_WALL_Z + 1.65,
+    minY: OBS.OPT_FLOOR_Y,
+    maxY: OBS.OPT_FLOOR_Y + 4.4,
+    active: true,
+  });
+  // Visible iron chains & ceiling pulleys linking Projection Panel to the same counterweight shaft!
+  const projChainN = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 3.6, 6), chainMat);
+  projChainN.position.set(OBS.PROJ_WALL_X + 0.02, 9.5, OBS.PROJ_WALL_Z - 1.25);
+  root.add(projChainN);
+  const projChainS = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 3.6, 6), chainMat);
+  projChainS.position.set(OBS.PROJ_WALL_X + 0.02, 9.5, OBS.PROJ_WALL_Z + 1.25);
+  root.add(projChainS);
+  const projPulley = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12), bronzeMat);
+  projPulley.rotation.x = Math.PI / 2;
+  projPulley.position.set(OBS.PROJ_WALL_X + 0.06, 11.1, OBS.PROJ_WALL_Z);
+  root.add(projPulley);
 
   // Carved ancient double-frame molding (glows softly ivory-gold when C01 aligns — NO text!)
   const carvedFrameMat = new THREE.MeshStandardMaterial({
@@ -584,14 +647,14 @@ export function buildObservatoryMechanisms(
   });
   const addFrameBar = (h: number, d: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, d), carvedFrameMat);
-    m.position.set(OBS.PROJ_WALL_X + 0.11, y, z);
+    m.position.set(OBS.PROJ_WALL_X + 0.12, y, z);
     root.add(m);
   };
-  addFrameBar(0.1, 2.7, 7.15, -45.6);
-  addFrameBar(0.1, 2.7, 4.95, -45.6);
-  addFrameBar(2.3, 0.1, 6.05, -44.25);
-  addFrameBar(2.3, 0.1, 6.05, -46.95);
-  addFrameBar(2.2, 0.05, 6.05, -45.6); // subtle center divider tick
+  addFrameBar(0.1, 2.9, 7.25, OBS.PROJ_WALL_Z);
+  addFrameBar(0.1, 2.9, 4.95, OBS.PROJ_WALL_Z);
+  addFrameBar(2.4, 0.1, 6.1, OBS.PROJ_WALL_Z + 1.45);
+  addFrameBar(2.4, 0.1, 6.1, OBS.PROJ_WALL_Z - 1.45);
+  addFrameBar(2.3, 0.05, 6.1, OBS.PROJ_WALL_Z); // subtle center divider tick
 
   // Live projected glyph planes on the dark projection wall (facing East +X)
   const chairProjTex = createGlyphProjectionTexture("G02", "#fff1c2");
@@ -663,12 +726,12 @@ export function buildObservatoryMechanisms(
     new THREE.MeshStandardMaterial({ map: rubbingTex, side: THREE.DoubleSide, roughness: 0.9 }),
   );
   rubbingMesh.rotation.x = -Math.PI / 2;
-  rubbingMesh.position.set(-10.15, 4.92, -41.05);
+  rubbingMesh.position.set(OBS.TABLE_POS.x + 1.05, 4.92, OBS.TABLE_POS.z + 0.25);
   root.add(rubbingMesh);
 
   items.push(
     { id: "obs-mural", label: "近觀壁畫《觀測者的合影》", anchor: new THREE.Vector3(OBS.MURAL_POS.x + 0.2, OBS.MURAL_POS.y, OBS.MURAL_POS.z), maxDist: 4.6, floorHint: 4 },
-    { id: "obs-rubbing", label: "拿起臨摹拓本", anchor: new THREE.Vector3(-10.15, 4.95, -41.05), maxDist: 2.8, floorHint: 4 },
+    { id: "obs-rubbing", label: "拿起臨摹拓本", anchor: new THREE.Vector3(OBS.TABLE_POS.x + 1.05, 4.95, OBS.TABLE_POS.z + 0.25), maxDist: 2.8, floorHint: 4 },
   );
 
   // =========================================================================
@@ -700,45 +763,63 @@ export function buildObservatoryMechanisms(
   smNotch.position.set(-0.08, -0.58, 0);
   smallMirrorG.add(smNotch);
 
-  // Sliding East Stone Slab (State A: retracted north at z=-51.4 -> State B/C: seals Window 2 at z=-48.6!)
-  const eastSlideWall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.8, 3.2), darkSlateMat);
-  eastSlideWall.position.set(OBS.SLIDING_WALL_X, 6.2, -51.4);
+  // Sliding East Stone Slab (State A: retracted north at z=-51.2 -> State B/C: seals Window 2 at z=-48.2!)
+  const eastSlideWall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.4, 3.0), darkSlateMat);
+  eastSlideWall.position.set(OBS.SLIDING_WALL_X, 6.2, -51.2);
   root.add(eastSlideWall);
+  occluderMeshes.push(eastSlideWall);
+  const eastSlideCollider: Collider = {
+    id: "obs-east-slide-wall-col",
+    minX: OBS.SLIDING_WALL_X - 0.22,
+    maxX: OBS.SLIDING_WALL_X + 0.22,
+    minZ: -52.7,
+    maxZ: -49.7,
+    minY: OBS.OPT_FLOOR_Y,
+    maxY: OBS.OPT_FLOOR_Y + 4.5,
+    active: true,
+  };
+  colliders.push(eastSlideCollider);
 
-  // North Maintenance Alcove sliding barrier (State A: blocks +4m alcove -> State B/C: slides aside!)
-  const alcoveDoorWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.0, 0.28), darkSlateMat);
-  alcoveDoorWall.position.set(OBS.ALCOVE_CENTER.x, 5.5, -50.45);
+  // North Maintenance Alcove sliding barrier (State A: blocks +4m alcove -> State B/C: retracts cleanly into floor, never blocking White Tower clerestory! P1-02)
+  const alcoveDoorWall = new THREE.Mesh(new THREE.BoxGeometry(1.75, 3.0, 0.24), darkSlateMat);
+  alcoveDoorWall.position.set(OBS.ALCOVE_CENTER.x, 5.5, -50.8);
   root.add(alcoveDoorWall);
+  occluderMeshes.push(alcoveDoorWall);
   const alcoveCollider: Collider = {
     id: "obs-alcove-door-col",
-    minX: OBS.ALCOVE_CENTER.x - 1.45,
-    maxX: OBS.ALCOVE_CENTER.x + 1.45,
-    minZ: -50.65,
-    maxZ: -50.25,
+    minX: OBS.ALCOVE_CENTER.x - 0.9,
+    maxX: OBS.ALCOVE_CENTER.x + 0.9,
+    minZ: -50.96,
+    maxZ: -50.64,
     minY: 4.0,
-    maxY: 7.1,
+    maxY: 7.4,
     active: true,
   };
   colliders.push(alcoveCollider);
 
-  // Overhead heavy iron chains, ceiling pulleys & bronze counterweight in safe SE/NE well (-5.6, y, -51.2)
-  const cwWell = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.35, 12), darkSlateMat);
-  cwWell.position.set(-5.6, OBS.OPT_FLOOR_Y + 0.16, -51.0);
+  // Overhead heavy iron chains, ceiling pulleys & bronze counterweight in safe NE well (-5.35, y, -51.6)
+  const cwWell = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.35, 12), darkSlateMat);
+  cwWell.position.set(-5.35, OBS.OPT_FLOOR_Y + 0.16, -51.6);
   root.add(cwWell);
-  const counterweight = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.35, 10), agedBronzeMat);
-  counterweight.position.set(-5.6, 9.6, -51.0);
+  const counterweight = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 1.35, 10), agedBronzeMat);
+  counterweight.position.set(-5.35, 9.6, -51.6);
   root.add(counterweight);
-  const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 12), bronzeMat);
+  const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.18, 12), bronzeMat);
   pulley.rotation.z = Math.PI / 2;
-  pulley.position.set(-5.6, 11.1, -51.0);
+  pulley.position.set(-5.35, 11.1, -51.6);
   root.add(pulley);
   const chainV = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.0, 6), chainMat);
-  chainV.position.set(-5.6, 10.2, -51.0);
+  chainV.position.set(-5.35, 10.2, -51.6);
   root.add(chainV);
-  const chainH = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 9.2, 6), chainMat);
+  // Horizontal drive chain visibly coupling counterweight across ceiling to both West Door & West Projection Panel!
+  const chainH = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 9.1, 6), chainMat);
   chainH.rotation.z = Math.PI / 2;
-  chainH.position.set(-10.2, 11.1, -48.5);
+  chainH.position.set(-9.9, 11.1, -48.5);
   root.add(chainH);
+  const chainWestLink = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 3.6, 6), chainMat);
+  chainWestLink.rotation.x = Math.PI / 2;
+  chainWestLink.position.set(OBS.PROJ_WALL_X + 0.06, 11.1, -46.8);
+  root.add(chainWestLink);
 
   items.push({
     id: "obs-small-mirror",
@@ -765,11 +846,24 @@ export function buildObservatoryMechanisms(
   lidHandle.position.set(1.25, 0.06, 0);
   lidPivot.add(lidHandle);
 
+  // Invisible center safety collar prevents falling into open 16m shaft while allowing player to walk right up to rim & look straight down (P0-08)
+  const holeFallCollider: Collider = {
+    id: "obs-hole-safety-col",
+    minX: OBS.HOLE_POS.x - 0.44,
+    maxX: OBS.HOLE_POS.x + 0.44,
+    minZ: OBS.HOLE_POS.z - 0.44,
+    maxZ: OBS.HOLE_POS.z + 0.44,
+    minY: OBS.OPT_FLOOR_Y - 0.4,
+    maxY: OBS.OPT_FLOOR_Y + 1.6,
+    active: false,
+  };
+  colliders.push(holeFallCollider);
+
   items.push({
     id: "obs-hole-lid",
     label: "掀開地板觀測蓋板",
     anchor: new THREE.Vector3(OBS.HOLE_POS.x, OBS.OPT_FLOOR_Y + 0.3, OBS.HOLE_POS.z),
-    maxDist: 3.0,
+    maxDist: 3.2,
     floorHint: 4,
   });
 
@@ -887,13 +981,14 @@ export function buildObservatoryMechanisms(
     }),
   );
   deskInk.rotation.x = -Math.PI / 2;
-  deskInk.position.set(-8.35, 4.922, -41.05);
+  deskInk.position.set(OBS.TABLE_POS.x + 0.55, 4.922, OBS.TABLE_POS.z + 0.2);
   root.add(deskInk);
 
   const findItem = (id: ObservatoryInteractId) => items.find((i) => i.id === id);
 
   return {
     items,
+    occluderMeshes,
     updateVisuals(dt, elapsed, obs, optics, playerHandWorldPos) {
       // 1. Central Armillary rings + lock shudder feedback
       armOuter.rotation.z = THREE.MathUtils.degToRad(obs.armillaryOuterAngle);
@@ -906,12 +1001,21 @@ export function buildObservatoryMechanisms(
       westDoorCollider.active = obs.westDoorOpen < 0.45;
       northDoorPivot.rotation.y = obs.northDoorOpen * (Math.PI * 0.58);
       northDoorCollider.active = obs.northDoorOpen < 0.45;
-      northLatchBar.position.x = obs.northLatchUnlocked ? 1.65 : 1.2;
+      northLatchBar.position.x = obs.northLatchUnlocked ? 1.35 : 0.9;
 
-      // 3. Sliding Stone Wall, Alcove Barrier, Counterweight & Chains (linked choreography!)
+      // 3. Sliding Stone Wall, Linked Projection Panel, Alcove Barrier, Counterweight & Chains!
       const wp = obs.wallProgress;
-      eastSlideWall.position.z = THREE.MathUtils.lerp(-51.4, OBS.WIN2_Z, wp);
-      alcoveDoorWall.position.x = THREE.MathUtils.lerp(OBS.ALCOVE_CENTER.x, OBS.ALCOVE_CENTER.x - 2.6, wp);
+      const slideZ = THREE.MathUtils.lerp(-51.2, OBS.WIN2_Z, wp);
+      eastSlideWall.position.z = slideZ;
+      eastSlideCollider.minZ = slideZ - 1.5;
+      eastSlideCollider.maxZ = slideZ + 1.5;
+      // Linked dark matte projection panel descends cleanly into carved frame on chains as counterweight drops!
+      projWall.position.y = THREE.MathUtils.lerp(7.45, 6.0, wp);
+      projChainN.scale.y = THREE.MathUtils.lerp(0.65, 1.35, wp);
+      projChainS.scale.y = THREE.MathUtils.lerp(0.65, 1.35, wp);
+      projPulley.rotation.z = wp * Math.PI * 3;
+      alcoveDoorWall.position.x = OBS.ALCOVE_CENTER.x;
+      alcoveDoorWall.position.y = THREE.MathUtils.lerp(5.5, 2.2, wp);
       alcoveCollider.active = wp < 0.55;
       counterweight.position.y = THREE.MathUtils.lerp(9.6, 5.1, wp);
       chainV.scale.y = THREE.MathUtils.lerp(0.6, 2.1, wp);
@@ -967,10 +1071,11 @@ export function buildObservatoryMechanisms(
       // 9. Portable Rubbing
       rubbingMesh.visible = !obs.rubbingTaken;
       const rubItem = findItem("obs-rubbing");
-      if (rubItem) rubItem.anchor.set(obs.rubbingTaken ? 0 : -10.15, obs.rubbingTaken ? -99 : 4.95, -41.05);
+      if (rubItem) rubItem.anchor.set(obs.rubbingTaken ? 0 : OBS.TABLE_POS.x + 1.05, obs.rubbingTaken ? -99 : 4.95, OBS.TABLE_POS.z + 0.25);
 
-      // 10. Floor Observation Hole Lid
+      // 10. Floor Observation Hole Lid + invisible fall-prevention collar
       lidPivot.rotation.z = obs.holeLidOpen * (Math.PI * 0.62);
+      holeFallCollider.active = obs.holeLidOpen > 0.35;
 
       // 11. Handheld Mirror & Bronze Coupler
       const hmItem = findItem("obs-hand-mirror");
@@ -1030,7 +1135,9 @@ export function buildObservatoryMechanisms(
           spotDecal.position.z + optics.mainBeam.hitNormal.z,
         );
         spotDecal.scale.setScalar(0.65 + obs.blindsOpen * 0.85);
-        s1Mat.opacity = Math.min(0.42, optics.win1Intensity * 0.36);
+        // Keep spot decal soft on projection wall so it never washes out the projected glyphs (P1-03)
+        const maxSpotOp = optics.mainBeam.hitSurface === "proj-wall" ? 0.14 : 0.42;
+        s1Mat.opacity = Math.min(maxSpotOp, optics.win1Intensity * (optics.mainBeam.hitSurface === "proj-wall" ? 0.16 : 0.36));
       } else {
         spotDecal.visible = false;
       }

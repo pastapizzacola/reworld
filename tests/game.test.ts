@@ -595,9 +595,12 @@ import {
 import { evaluateOptics } from "../src/observatory/optics";
 import {
   applyObservatoryDrag,
+  beginObservatoryGrab,
+  endObservatoryGrab,
   finalizeWallSequence,
   flipSlide,
   insertSlideIntoProjector,
+  isObservatoryInteractableAllowed,
   pickupSlide,
   pickupTool,
   rotateSlide,
@@ -694,17 +697,17 @@ describe("v0.4.5-proto Continuous Optics & 12 Behaviors", () => {
     // 10. Ordinary surface hits react (desk ink / mural / ceiling / floor hole)
     obs.mainMirrorYaw = 0; obs.mainMirrorPitch = 52;
     assert.equal(evaluateOptics(obs).ceilingChainsRevealed, true);
-    obs.mainMirrorYaw = -66.4; obs.mainMirrorPitch = -9.0;
+    obs.mainMirrorYaw = -75.1; obs.mainMirrorPitch = -6.7;
     assert.equal(evaluateOptics(obs).deskInkRevealed, true);
-    obs.mainMirrorYaw = -19.0; obs.mainMirrorPitch = 6.6;
+    obs.mainMirrorYaw = -28.2; obs.mainMirrorPitch = 5.5;
     assert.equal(evaluateOptics(obs).muralLinesRevealed, true);
-    obs.mainMirrorYaw = 54.5; obs.mainMirrorPitch = -40.1;
+    obs.mainMirrorYaw = 38.7; obs.mainMirrorPitch = -48.5;
     assert.equal(evaluateOptics(obs).holeShaftLit, true);
 
     // 12. Handheld bronze coupler inside beam visibly bends secondary ray
-    obs.mainMirrorYaw = 0; obs.mainMirrorPitch = -4;
+    obs.mainMirrorYaw = 0; obs.mainMirrorPitch = -2;
     pickupTool(s, "coupler");
-    const cpOpt = evaluateOptics(obs, { x: -10.0, y: 5.3, z: -44.6 });
+    const cpOpt = evaluateOptics(obs, { x: -10.0, y: 5.35, z: -45.2 });
     assert.equal(cpOpt.couplerInBeam, true);
     assert.equal(cpOpt.couplerBeam.active, true);
   });
@@ -760,6 +763,7 @@ describe("v0.4.5-proto Continuous Optics & 12 Behaviors", () => {
       onCaptureThumb: () => undefined,
       onToast: () => {},
     };
+    rw.world.x = -15.6; // Stand outside West Door to push it open (+dx)
     applyObservatoryDrag("obs-west-door", 120, 0, rw, hooks);
     rw.world.observatory.wallProgress = 1.0;
     finalizeWallSequence(rw);
@@ -770,5 +774,192 @@ describe("v0.4.5-proto Continuous Optics & 12 Behaviors", () => {
     assert.equal(rw.world.observatory.couplerLocation, "alcove");
     assert.equal(rw.world.observatory.heldTool, null);
     assert.equal(evaluateOptics(rw.world.observatory).poolGoldenPointActive, false);
+  });
+});
+
+describe("v0.4.5-proto-fix Regressions (P0-00, P0-02, P0-05, P0-06, P0-07, P1-01, P1-05)", () => {
+  const noopHooks = {
+    onBronzeDetent: () => {},
+    onChairSlide: () => {},
+    onRopePull: () => {},
+    onGlassSlot: () => {},
+    onLocked: () => {},
+    onChainSequenceStart: () => {},
+    onCaptureThumb: () => undefined,
+    onToast: () => {},
+  };
+
+  it("P0-00: blocks Small Mirror interaction after seal and freezes optical outcome immutably", () => {
+    // Sealed State B cannot be turned into C after wall deploys
+    const sB = createQuickTestGameState(10000);
+    triggerIrreversibleDoorSequence(sB, noopHooks);
+    sB.world.observatory.wallProgress = 1.0;
+    assert.equal(isObservatoryInteractableAllowed("obs-small-mirror", sB), false);
+    assert.equal(beginObservatoryGrab("obs-small-mirror", sB), null);
+    assert.equal(applyObservatoryDrag("obs-small-mirror", 54, 120, sB, noopHooks), false);
+    assert.equal(evaluateOptics(sB.world.observatory).poolGoldenPointActive, false);
+
+    // Even if smallMirrorYaw/Pitch were mutated directly, evaluateOptics uses frozen sealed angles!
+    sB.world.observatory.smallMirrorYaw = SMALL_MIRROR_TARGET_YAW;
+    sB.world.observatory.smallMirrorPitch = SMALL_MIRROR_TARGET_PITCH;
+    assert.equal(evaluateOptics(sB.world.observatory).poolGoldenPointActive, false);
+
+    // Sealed State C cannot be broken back into B after wall deploys
+    const sC = createQuickTestGameState(11000);
+    sC.world.observatory.smallMirrorYaw = SMALL_MIRROR_TARGET_YAW;
+    sC.world.observatory.smallMirrorPitch = SMALL_MIRROR_TARGET_PITCH;
+    triggerIrreversibleDoorSequence(sC, noopHooks);
+    sC.world.observatory.wallProgress = 1.0;
+    assert.equal(applyObservatoryDrag("obs-small-mirror", -54, 0, sC, noopHooks), false);
+    sC.world.observatory.smallMirrorYaw = 45;
+    assert.equal(evaluateOptics(sC.world.observatory).poolGoldenPointActive, true);
+  });
+
+  it("P0-02: cumulative raw-delta drag is segment-invariant (1/6/18/36/108 steps) and reversible", () => {
+    const segCounts = [1, 6, 18, 36, 108];
+    const results: number[] = [];
+    for (const segs of segCounts) {
+      const s = createQuickTestGameState(12000 + segs);
+      s.world.observatory.mainMirrorYaw = 0;
+      const sess = beginObservatoryGrab("obs-main-mirror", s)!;
+      assert.ok(sess);
+      const stepDx = -108 / segs;
+      for (let i = 0; i < segs; i++) {
+        applyObservatoryDrag("obs-main-mirror", stepDx, 0, s, noopHooks, sess);
+      }
+      results.push(s.world.observatory.mainMirrorYaw);
+      // Reverse drag restores exact 0°
+      for (let i = 0; i < segs; i++) {
+        applyObservatoryDrag("obs-main-mirror", -stepDx, 0, s, noopHooks, sess);
+      }
+      assert.ok(Math.abs(s.world.observatory.mainMirrorYaw) < 0.01, `Reverse drag failed for ${segs} segs`);
+    }
+    const minVal = Math.min(...results);
+    const maxVal = Math.max(...results);
+    assert.ok(maxVal - minVal < 0.05, `Segment drift too large: ${results.join(", ")}`);
+    assert.ok(minVal > 28 && maxVal < 32, `Expected ~30°, got ${results.join(", ")}`);
+
+    // Also verify chair & blinds accept tiny 1px steps without dropping deltas
+    const s2 = createQuickTestGameState(13000);
+    s2.world.observatory.chairPos = 0.2;
+    const chairSess = beginObservatoryGrab("obs-chair", s2)!;
+    for (let i = 0; i < 100; i++) applyObservatoryDrag("obs-chair", 0, 1, s2, noopHooks, chairSess);
+    assert.ok(s2.world.observatory.chairPos > 0.35, `Slow chair drag stuck: ${s2.world.observatory.chairPos}`);
+  });
+
+  it("P0-05: active 3-tier hints after E0 stay strictly in v0.4.5 Observatory (zero v0.4.0 leaks)", () => {
+    const s = createQuickTestGameState(14000);
+    s.world.e0SideDoorOpen = true;
+    const rooms = ["courtyard", "optics", "sunken", "echo"] as const;
+    const forbidden = ["鏡框印版", "單鉚釘", "白陶浮尺", "銅盤", "四拍", "留影槽", "齒痕槽", "第十三格"];
+    for (const r of rooms) {
+      s.world.roomId = r;
+      for (const tier of [1, 2, 3] as const) {
+        const h = getHintForState(s, tier);
+        for (const bad of forbidden) {
+          assert.equal(h.text.includes(bad), false, `Hint leaked v0.4.0 term "${bad}" in ${r} tier ${tier}`);
+        }
+      }
+    }
+  });
+
+  it("P0-06 & P1-01: pre-door snapshot keeps westDoorOpen=0 & live pose; West Door drags open and closed", () => {
+    const s = createQuickTestGameState(15000);
+    s.world.x = -15.6;
+    s.world.y = 4.0;
+    s.world.z = -49.0;
+    s.world.roomId = "optics";
+    let seqCount = 0;
+    const hooks = { ...noopHooks, onChainSequenceStart: () => { seqCount++; } };
+
+    // Grab from outside (-15.6 < -14.8 => doorSign = +1)
+    const sess = beginObservatoryGrab("obs-west-door", s, { playerX: s.world.x })!;
+    applyObservatoryDrag("obs-west-door", 240, 0, s, hooks, sess);
+    assert.ok(s.world.observatory.westDoorOpen >= 0.99);
+    assert.equal(seqCount, 1);
+
+    // Reverse drag closes door back to 0 without re-triggering counterweight!
+    applyObservatoryDrag("obs-west-door", -240, 0, s, hooks, sess);
+    assert.equal(s.world.observatory.westDoorOpen, 0);
+    assert.equal(seqCount, 1);
+
+    // Re-open door again -> still only 1 trigger; finalize wall so activeNodeId advances
+    applyObservatoryDrag("obs-west-door", 240, 0, s, hooks, sess);
+    assert.ok(s.world.observatory.westDoorOpen >= 0.99);
+    assert.equal(seqCount, 1);
+    s.world.observatory.wallProgress = 1.0;
+    finalizeWallSequence(s);
+
+    // Rewind to pre-door snapshot -> westDoorOpen === 0 and exact pre-touch pose (-15.6, -49.0)!
+    assert.equal(rewindToNode(s, "obs-before-door"), true);
+    assert.equal(s.world.observatory.westDoorOpen, 0);
+    assert.ok(Math.abs(s.world.x - -15.6) < 0.01);
+    assert.ok(Math.abs(s.world.z - -49.0) < 0.01);
+  });
+
+  it("P0-07 & P1-05: near-miss retry preserves tuning point, updates activeNodeId, and links unique neutral titles", () => {
+    const s = createQuickTestGameState(16000);
+    // 1. Arrive in courtyard
+    s.world.roomId = "courtyard";
+    s.world.observatory.courtyardNodeCreated = true;
+    const ctNode = s.nodes.find((n) => n.nodeId === "n5-awakened")!;
+    assert.ok(ctNode);
+
+    // 2. Ordinary West Door -> State B
+    const d1 = beginObservatoryGrab("obs-west-door", s, { playerX: -15.6 })!;
+    applyObservatoryDrag("obs-west-door", 200, 0, s, noopHooks, d1);
+    s.world.observatory.wallProgress = 1.0;
+    finalizeWallSequence(s);
+    const nodeB = s.activeNodeId;
+    assert.ok(nodeB.startsWith("obs-after-wall-"));
+
+    // 3. Rewind to pre-door / n5, enter North route, tune Small Mirror to near-miss (15°, -30°)
+    assert.equal(rewindToNode(s, "obs-before-door"), true);
+    s.world.roomId = "optics";
+    const sm1 = beginObservatoryGrab("obs-small-mirror", s)!;
+    // Start is (15, 0); drag dy = 120 => pitch = -30° (near-miss!)
+    applyObservatoryDrag("obs-small-mirror", 0, 120, s, noopHooks, sm1);
+    endObservatoryGrab(sm1, s, noopHooks);
+    const tuneNode1 = s.world.observatory.northAttemptNodeId!;
+    assert.ok(tuneNode1 && tuneNode1.startsWith("obs-north-tune-"));
+    assert.equal(s.activeNodeId, tuneNode1);
+
+    // Push West Door -> near-miss post-wall node
+    const d2 = beginObservatoryGrab("obs-west-door", s, { playerX: -13.5 })!;
+    applyObservatoryDrag("obs-west-door", -200, 0, s, noopHooks, d2);
+    s.world.observatory.wallProgress = 1.0;
+    finalizeWallSequence(s);
+    const nodeNearMiss = s.activeNodeId;
+    assert.notEqual(nodeNearMiss, nodeB);
+    assert.equal(s.world.observatory.wallOutcome, "near-miss");
+
+    // 4. Rewind 1 click to tuneNode1 -> Small Mirror STILL at (15°, -30°)! Tweak yaw -> 0° -> State C!
+    assert.equal(rewindToNode(s, tuneNode1), true);
+    assert.ok(Math.abs(s.world.observatory.smallMirrorPitch - -30) < 1);
+    const sm2 = beginObservatoryGrab("obs-small-mirror", s)!;
+    applyObservatoryDrag("obs-small-mirror", 54, 0, s, noopHooks, sm2); // 15° -> ~0°
+    endObservatoryGrab(sm2, s, noopHooks);
+    const tuneNode2 = s.world.observatory.northAttemptNodeId!;
+    assert.notEqual(tuneNode2, tuneNode1, "Branched tuning node must stay read-only!");
+
+    const d3 = beginObservatoryGrab("obs-west-door", s, { playerX: -13.5 })!;
+    applyObservatoryDrag("obs-west-door", -200, 0, s, noopHooks, d3);
+    s.world.observatory.wallProgress = 1.0;
+    finalizeWallSequence(s);
+    const nodeC = s.activeNodeId;
+    assert.ok(nodeC.startsWith("obs-after-wall-"));
+    assert.equal(s.world.observatory.wallOutcome, "tuned");
+    assert.equal(evaluateOptics(s.world.observatory).poolGoldenPointActive, true);
+
+    // P1-05: Every Observatory node has a valid parent in state.nodes and distinct neutral titles!
+    const wallNodes = s.nodes.filter((n) => n.nodeId.startsWith("obs-after-wall-"));
+    assert.equal(wallNodes.length, 3);
+    const titles = new Set(wallNodes.map((n) => n.title));
+    assert.equal(titles.size, 3, `Duplicate wall node titles: ${wallNodes.map((n) => n.title).join(", ")}`);
+    for (const n of s.nodes) {
+      if (n.parentId) {
+        assert.ok(s.nodes.some((p) => p.nodeId === n.parentId), `Disconnected parent ${n.parentId} on ${n.nodeId}`);
+      }
+    }
   });
 });

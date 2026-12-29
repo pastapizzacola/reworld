@@ -69,6 +69,9 @@ export interface ObservatorySnapshot {
   // 06 Window 2 Hidden Guide Mirror (small bronze mirror)
   smallMirrorYaw: number; // degrees relative to default (-90..90)
   smallMirrorPitch: number; // degrees (-45..45)
+  /** Frozen Small Mirror angles captured at counterweight trigger (P0-00: immutable after seal!) */
+  sealedSmallMirrorYaw: number | null;
+  sealedSmallMirrorPitch: number | null;
   northTunedNodeCreated: boolean;
 
   // 07 Floor Observation Hole
@@ -88,25 +91,23 @@ export interface ObservatorySnapshot {
   armillaryLockImpulse: number; // transient visual jitter tracker (not persisted long)
   armillaryLastLockDir: -1 | 0 | 1;
 
-  // One-time pre-door snapshot markers
+  // One-time & per-attempt World Tree node markers (P0-06, P0-07)
   courtyardNodeCreated: boolean;
   beforeDoorNodeCreated: boolean;
+  beforeDoorNodeId: string | null;
+  northAttemptNodeId: string | null;
 }
 
 // Target geometric constants (derived from exact room geometry — single source of truth)
-// Optics Lab main floor is y = +4.0, x: -16.5..-6.5, z: -52..-40.
-// Window 1 at East wall (-6.5, 6.8, -43.2) -> sunlight hits Main Mirror at (-9.6, 5.45, -45.6).
-// From Main Mirror (-9.6, 5.45, -45.6) aiming slightly west-northwest across Chair (-12.8, 5.15, -44.6)
-// and Projector Frame (-12.8, 5.15, -46.6) onto Sealed Projection Surface (x = -15.9, z = -47.0..-43.8):
-export const MAIN_MIRROR_TARGET_YAW = 0; // degrees (points straight West -X toward -15.9 wall)
-export const MAIN_MIRROR_TARGET_PITCH = -4; // degrees (slightly downward)
+export const MAIN_MIRROR_TARGET_YAW = 0; // degrees (points straight West -X toward -14.42 wall)
+export const MAIN_MIRROR_TARGET_PITCH = -2; // degrees (level-to-slightly-down onto carved frame)
 export const MAIN_MIRROR_ALIGN_TOL = 11; // comfortable for mobile & mouse
 
-// Chair rail runs North-South at x = -10.8, z: -42.6 (0) -> -48.8 (1)
-// z = -44.96 is rail 0.38 (left of projector at -46.4, facing sealed projection wall at x=-13.95)
-// z = -47.44 is rail 0.78 (aligns seated view through dual bronze rings toward distant White Tower!)
-export const CHAIR_PROJECTION_MARK = 0.38;
-export const CHAIR_TOWER_MARK = 0.78;
+// Chair rail runs North-South at x = -10.8, z: -42.0 (0) -> -47.6 (1)
+// z = -44.35 is rail 0.42 (south half of carved frame at z=-45.2)
+// z = -46.59 is rail 0.82 (aligns seated view through dual bronze rings toward distant White Tower!)
+export const CHAIR_PROJECTION_MARK = 0.42;
+export const CHAIR_TOWER_MARK = 0.82;
 export const CHAIR_ALIGN_TOL = 0.12;
 
 // Window 2 Small Mirror target angle into hidden wall-back duct -> floor slot -> shaft -> 45° mirror
@@ -124,9 +125,9 @@ export function createInitialSlides(): Record<SlideId, SlideState> {
       location: "table",
       rotation: 1, // Starts rotated 90° and flipped horizontally (echoes v0.2 mirror rule)
       flipped: true,
-      px: -9.7,
+      px: -9.5,
       py: 4.92,
-      pz: -41.4,
+      pz: -40.7,
     },
     sun: {
       id: "sun",
@@ -134,9 +135,9 @@ export function createInitialSlides(): Record<SlideId, SlideState> {
       location: "table",
       rotation: 0,
       flipped: false,
-      px: -9.35,
+      px: -9.15,
       py: 4.92,
-      pz: -41.4,
+      pz: -40.7,
     },
     water: {
       id: "water",
@@ -144,9 +145,9 @@ export function createInitialSlides(): Record<SlideId, SlideState> {
       location: "table",
       rotation: 0,
       flipped: false,
-      px: -9.0,
+      px: -8.8,
       py: 4.92,
-      pz: -41.4,
+      pz: -40.7,
     },
     gate: {
       id: "gate",
@@ -154,9 +155,9 @@ export function createInitialSlides(): Record<SlideId, SlideState> {
       location: "table",
       rotation: 0,
       flipped: false,
-      px: -8.65,
+      px: -8.45,
       py: 4.92,
-      pz: -41.4,
+      pz: -40.7,
     },
     mirror: {
       id: "mirror",
@@ -164,9 +165,9 @@ export function createInitialSlides(): Record<SlideId, SlideState> {
       location: "table",
       rotation: 0,
       flipped: false,
-      px: -8.3,
+      px: -8.1,
       py: 4.92,
-      pz: -41.4,
+      pz: -40.7,
     },
   };
 }
@@ -184,26 +185,30 @@ export function createInitialObservatorySnapshot(): ObservatorySnapshot {
     mainMirrorPitch: 0,
     chairPos: 0.14,
     seatedInChair: false,
-    blindsOpen: 0.85,
+    blindsOpen: 0.96, // Bright washed-out default; pull blinds down into 0.22..0.78 for sharp C01 contrast (P1-03)
     blindsLatched: true,
     slides: createInitialSlides(),
     projectorSlideId: null,
     smallMirrorYaw: 15, // Starts angled slightly aside (not pre-tuned)
     smallMirrorPitch: 0,
+    sealedSmallMirrorYaw: null,
+    sealedSmallMirrorPitch: null,
     northTunedNodeCreated: false,
     holeLidOpen: 0,
     heldTool: null,
     handMirrorLocation: "table",
-    handMirrorPos: [-10.1, 4.92, -41.7],
+    handMirrorPos: [-9.9, 4.92, -40.9],
     couplerLocation: "alcove",
     couplerYaw: 0,
-    couplerPos: [-11.4, 4.92, -51.15],
+    couplerPos: [-10.8, 4.92, -51.6],
     rubbingTaken: false,
     armillaryOuterAngle: 0,
     armillaryLockImpulse: 0,
     armillaryLastLockDir: 0,
     courtyardNodeCreated: false,
     beforeDoorNodeCreated: false,
+    beforeDoorNodeId: null,
+    northAttemptNodeId: null,
   };
 }
 
@@ -224,6 +229,10 @@ export function cloneObservatorySnapshot(src: ObservatorySnapshot): ObservatoryS
   }
   return {
     ...src,
+    sealedSmallMirrorYaw: src.sealedSmallMirrorYaw ?? null,
+    sealedSmallMirrorPitch: src.sealedSmallMirrorPitch ?? null,
+    beforeDoorNodeId: src.beforeDoorNodeId ?? null,
+    northAttemptNodeId: src.northAttemptNodeId ?? null,
     slides,
     handMirrorPos: [src.handMirrorPos[0], src.handMirrorPos[1], src.handMirrorPos[2]],
     couplerPos: [src.couplerPos[0], src.couplerPos[1], src.couplerPos[2]],
@@ -253,9 +262,20 @@ export function applyHybridDetent(rawDeg: number, stepDeg = 15): {
   return { deg: damped, crossedTick: Math.abs(dist) < 1.2 };
 }
 
-export function isSmallMirrorTuned(obs: ObservatorySnapshot): "tuned" | "near-miss" | "miss" {
-  const dy = Math.abs(normalizeDeg180(obs.smallMirrorYaw - SMALL_MIRROR_TARGET_YAW));
-  const dp = Math.abs(obs.smallMirrorPitch - SMALL_MIRROR_TARGET_PITCH);
+export function isSmallMirrorTuned(
+  obs: ObservatorySnapshot,
+  useSealed = false,
+): "tuned" | "near-miss" | "miss" {
+  const yaw =
+    useSealed && obs.doorSequenceTriggered && obs.sealedSmallMirrorYaw !== null && obs.sealedSmallMirrorYaw !== undefined
+      ? obs.sealedSmallMirrorYaw
+      : obs.smallMirrorYaw;
+  const pitch =
+    useSealed && obs.doorSequenceTriggered && obs.sealedSmallMirrorPitch !== null && obs.sealedSmallMirrorPitch !== undefined
+      ? obs.sealedSmallMirrorPitch
+      : obs.smallMirrorPitch;
+  const dy = Math.abs(normalizeDeg180(yaw - SMALL_MIRROR_TARGET_YAW));
+  const dp = Math.abs(pitch - SMALL_MIRROR_TARGET_PITCH);
   const err = Math.hypot(dy, dp);
   if (err <= SMALL_MIRROR_TARGET_TOL) return "tuned";
   if (err <= SMALL_MIRROR_NEARMISS_TOL) return "near-miss";
@@ -270,7 +290,7 @@ export function isMainMirrorAlignedForWall(obs: ObservatorySnapshot): boolean {
 
 export function isCompoundC01Formed(obs: ObservatorySnapshot): boolean {
   const wallDeployed = obs.wallProgress >= 0.92;
-  const blindsOk = obs.blindsOpen >= 0.22 && obs.blindsOpen <= 0.85;
+  const blindsOk = obs.blindsOpen >= 0.22 && obs.blindsOpen <= 0.78;
   const mirrorOk = isMainMirrorAlignedForWall(obs);
   const chairOk = Math.abs(obs.chairPos - CHAIR_PROJECTION_MARK) <= CHAIR_ALIGN_TOL;
   const slideOk =
@@ -281,16 +301,16 @@ export function isCompoundC01Formed(obs: ObservatorySnapshot): boolean {
   return wallDeployed && blindsOk && mirrorOk && chairOk && slideOk;
 }
 
-export function computeWallOutcome(obs: ObservatorySnapshot): "sealed" | "tuned" | "near-miss" {
-  const tune = isSmallMirrorTuned(obs);
+export function computeWallOutcome(obs: ObservatorySnapshot, useSealed = false): "sealed" | "tuned" | "near-miss" {
+  const tune = isSmallMirrorTuned(obs, useSealed);
   if (tune === "tuned") return "tuned";
   if (tune === "near-miss") return "near-miss";
   return "sealed";
 }
 
 export function getChairRailZ(chairPos: number): number {
-  // Rail extends along x = -10.8, from z = -42.6 (0) to z = -48.8 (1)
-  return -42.6 - Math.max(0, Math.min(1, chairPos)) * 6.2;
+  // Rail extends along x = -10.8, from z = -42.0 (0) to z = -47.6 (1)
+  return -42.0 - Math.max(0, Math.min(1, chairPos)) * 5.6;
 }
 
 /**
@@ -308,15 +328,22 @@ export function addObservatoryNode(
     relPos: { x: number; y: number };
     thumbnail?: string;
     updateFurthest?: boolean;
+    worldSnapshotOverride?: GameState["world"];
   },
   now = Date.now(),
 ): TimelineNode | null {
   const existing = state.nodes.find((n) => n.nodeId === spec.nodeId);
   if (existing) {
     if (spec.thumbnail && !existing.thumbnail) existing.thumbnail = spec.thumbnail;
+    state.activeNodeId = existing.nodeId;
+    state.recentNodeId = existing.nodeId;
     return null;
   }
-  const parentId = spec.parentId ?? state.activeNodeId;
+  const rawParent = spec.parentId ?? state.activeNodeId;
+  const parentId = state.nodes.some((n) => n.nodeId === rawParent)
+    ? rawParent
+    : state.activeNodeId;
+  const snap = cloneSnapshot(spec.worldSnapshotOverride ?? state.world);
   const node: TimelineNode = {
     nodeId: spec.nodeId,
     parentId,
@@ -327,16 +354,73 @@ export function addObservatoryNode(
     roomId: spec.roomId,
     timestamp: now,
     thumbnail: spec.thumbnail,
-    worldSnapshot: cloneSnapshot(state.world),
+    worldSnapshot: snap,
   };
   state.nodes.push(node);
   state.activeNodeId = node.nodeId;
   state.recentNodeId = node.nodeId;
   if (spec.updateFurthest !== false) {
     state.furthestNodeId = node.nodeId;
-    state.furthestSnapshot = cloneSnapshot(state.world);
+    state.furthestSnapshot = cloneSnapshot(snap);
   }
   return node;
+}
+
+/**
+ * Updates an existing unbranched node in-place (preserving read-only history once branched),
+ * or creates a brand-new unique sibling node when already branched (P0-07).
+ */
+export function upsertUnbranchedObservatoryNode(
+  state: GameState,
+  existingNodeId: string | null,
+  spec: {
+    nodeIdPrefix: string;
+    parentId?: string;
+    titleBase: string;
+    summary: string;
+    roomId: TimelineNode["roomId"];
+    relPos: { x: number; y: number };
+    thumbnail?: string;
+    updateFurthest?: boolean;
+  },
+  now = Date.now(),
+): TimelineNode {
+  const existing = existingNodeId
+    ? state.nodes.find((n) => n.nodeId === existingNodeId)
+    : undefined;
+  const hasChildren = existing
+    ? state.nodes.some((n) => n.parentId === existing.nodeId)
+    : false;
+  if (existing && !hasChildren) {
+    existing.worldSnapshot = cloneSnapshot(state.world);
+    existing.timestamp = now;
+    if (spec.thumbnail) existing.thumbnail = spec.thumbnail;
+    state.activeNodeId = existing.nodeId;
+    state.recentNodeId = existing.nodeId;
+    return existing;
+  }
+  const existingCount = state.nodes.filter((n) =>
+    n.nodeId.startsWith(`${spec.nodeIdPrefix}-`),
+  ).length;
+  const seq = existingCount + 1;
+  const suffixNum = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"][seq - 1] ?? String(seq);
+  const title = seq === 1 ? spec.titleBase : `${spec.titleBase}・${suffixNum}`;
+  const nodeId = `${spec.nodeIdPrefix}-${seq}`;
+  const created = addObservatoryNode(
+    state,
+    {
+      nodeId,
+      parentId: spec.parentId ?? state.activeNodeId,
+      title,
+      summary: spec.summary,
+      roomId: spec.roomId,
+      relPos: spec.relPos,
+      thumbnail: spec.thumbnail,
+      updateFurthest: spec.updateFurthest,
+    },
+    now,
+  );
+  return created ?? state.nodes.find((n) => n.nodeId === nodeId)!;
 }
 
 /**

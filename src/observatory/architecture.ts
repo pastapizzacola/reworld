@@ -18,6 +18,7 @@ import { OBS } from "./coords";
 export interface ObservatoryArchitecture {
   root: THREE.Group;
   floorZones: FloorZone[];
+  occluderMeshes: THREE.Object3D[];
   waterMeshes: THREE.Mesh[];
   exteriorRing: THREE.Group;
   waterwheel: THREE.Group;
@@ -49,6 +50,7 @@ export function buildObservatoryArchitecture(
   scene.add(root);
 
   const floorZones: FloorZone[] = [];
+  const occluderMeshes: THREE.Object3D[] = [];
   const waterMeshes: THREE.Mesh[] = [];
   const foliageGroups: THREE.Object3D[] = [];
 
@@ -111,12 +113,16 @@ export function buildObservatoryArchitecture(
     mat: THREE.Material,
     collide = false,
     id = "obs-box",
+    occlude = false,
   ) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
     m.receiveShadow = true;
     m.castShadow = false;
     root.add(m);
+    if (collide || occlude) {
+      occluderMeshes.push(m);
+    }
     if (collide) {
       colliders.push({
         id,
@@ -248,22 +254,22 @@ export function buildObservatoryArchitecture(
   corrCornerLight.position.set(-28.0, 2.8, -19.6);
   root.add(corrCornerLight);
 
-  // Segment B: turns North along x = -28.0, ramps smoothly 0m -> +2m (-20.6 -> -28.8)
-  addRamp(-29.4, -26.6, -28.8, -20.4, "z", 2.0, 0.0, 12, corrFloorMat);
-  // Sloped ceiling + narrow mossy walls opening warmly onto +2m terrace
-  addBox(3.2, 0.35, 8.8, -28.0, 4.8, -24.6, corrWallMat);
-  addBox(0.4, 5.6, 8.8, -29.6, 2.8, -24.6, corrWallMat, true, "corr-b-w");
-  addBox(0.4, 5.6, 8.8, -26.4, 2.8, -24.6, corrWallMat, true, "corr-b-e");
-  // Stone doorway threshold framing the bright exit onto +2m terrace
-  addBox(0.65, 3.8, 0.7, -29.5, 3.9, -28.6, trimMat);
-  addBox(0.65, 3.8, 0.7, -26.5, 3.9, -28.6, trimMat);
-  addBox(3.8, 0.65, 0.85, -28.0, 5.8, -28.6, trimMat);
+  // Segment B: turns North along x = -28.0, ramps smoothly 0m -> +2m (-20.4 -> -24.6)
+  // Wider framed portal onto +2m terrace while preserving dark corridor contrast (P2-01)
+  addRamp(-29.5, -26.5, -24.6, -20.4, "z", 2.0, 0.0, 10, corrFloorMat);
+  addBox(3.4, 0.35, 4.6, -28.0, 4.6, -22.5, corrWallMat);
+  addBox(0.4, 5.4, 4.6, -29.8, 2.7, -22.5, corrWallMat, true, "corr-b-w");
+  addBox(0.4, 5.4, 4.6, -26.2, 2.7, -22.5, corrWallMat, true, "corr-b-e");
+  // Stone doorway threshold framing the bright exit onto +2m terrace (3.8m clear span)
+  addBox(0.55, 3.9, 0.65, -30.15, 3.95, -24.45, trimMat);
+  addBox(0.55, 3.9, 0.65, -25.85, 3.95, -24.45, trimMat);
+  addBox(4.85, 0.55, 0.75, -28.0, 5.95, -24.45, trimMat);
   addVine(-27.2, 3.4, -19.0, 1.4);
-  addVine(-28.7, 5.4, -28.2, 1.8);
-  addVine(-27.1, 5.4, -28.2, 1.6);
+  addVine(-29.3, 5.5, -24.1, 1.5);
+  addVine(-26.7, 5.5, -24.1, 1.4);
   // Soft cool-to-warm exit beacon inside corridor
   const corrExitGlow = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.6, 3.2),
+    new THREE.PlaneGeometry(3.2, 3.4),
     new THREE.MeshBasicMaterial({
       color: "#fff4d6",
       transparent: true,
@@ -273,16 +279,16 @@ export function buildObservatoryArchitecture(
       side: THREE.DoubleSide,
     }),
   );
-  corrExitGlow.position.set(-28.0, 3.4, -28.0);
+  corrExitGlow.position.set(-28.0, 3.5, -24.0);
   root.add(corrExitGlow);
 
   // Subtle guiding floor glow strips inside dark corridor
   const corrLight = new THREE.PointLight("#ffe9be", 1.1, 12, 1.5);
-  corrLight.position.set(-28.0, 4.1, -27.4);
+  corrLight.position.set(-28.0, 4.1, -23.6);
   root.add(corrLight);
 
   // =========================================================================
-  // 2. +2m SOUTH ENTRANCE TERRACE (First-View Panorama!)
+  // 2. +2m SOUTH ENTRANCE TERRACE (First-View Panorama! P2-01)
   // =========================================================================
   addFloorBox(
     OBS.CX - OBS.TERRACE_HALF_W,
@@ -294,14 +300,16 @@ export function buildObservatoryArchitecture(
     warmFloorMat,
   );
   // Side low stone terrace walls & stone foundation dropping beneath terrace
-  addBox(7.8, 3.6, 5.2, OBS.CX, -0.2, (OBS.TERRACE_Z_NORTH + OBS.TERRACE_Z_SOUTH) / 2, ivoryMat);
-  addBox(0.5, 1.1, 5.2, OBS.CX - OBS.TERRACE_HALF_W - 0.15, OBS.TERRACE_Y + 0.55, -30.7, trimMat, true, "ter-w");
-  addBox(0.5, 1.1, 5.2, OBS.CX + OBS.TERRACE_HALF_W + 0.15, OBS.TERRACE_Y + 0.55, -30.7, trimMat, true, "ter-e");
+  const terMidZ = (OBS.TERRACE_Z_NORTH + OBS.TERRACE_Z_SOUTH) / 2;
+  const terDepth = OBS.TERRACE_Z_SOUTH - OBS.TERRACE_Z_NORTH;
+  addBox(OBS.TERRACE_HALF_W * 2 + 0.6, 3.6, terDepth + 0.2, OBS.CX, -0.2, terMidZ, ivoryMat);
+  addBox(0.45, 0.95, terDepth + 0.2, OBS.CX - OBS.TERRACE_HALF_W - 0.15, OBS.TERRACE_Y + 0.48, terMidZ, trimMat, true, "ter-w");
+  addBox(0.45, 0.95, terDepth + 0.2, OBS.CX + OBS.TERRACE_HALF_W + 0.15, OBS.TERRACE_Y + 0.48, terMidZ, trimMat, true, "ter-e");
   // South parapet flanking corridor exit
-  addBox(2.4, 1.1, 0.5, OBS.CX - 2.7, OBS.TERRACE_Y + 0.55, OBS.TERRACE_Z_SOUTH, trimMat, true, "ter-sw");
-  addBox(2.4, 1.1, 0.5, OBS.CX + 2.7, OBS.TERRACE_Y + 0.55, OBS.TERRACE_Z_SOUTH, trimMat, true, "ter-se");
-  // Broad stairs descending +2m -> 0m directly onto Courtyard South Promenade (overlaps terrace slightly for seamless step-in)
-  addRamp(OBS.CX - 2.2, OBS.CX + 2.2, -37.2, OBS.TERRACE_Z_NORTH + 0.25, "z", 0.0, OBS.TERRACE_Y, 8, warmFloorMat);
+  addBox(2.2, 0.95, 0.45, OBS.CX - 3.1, OBS.TERRACE_Y + 0.48, OBS.TERRACE_Z_SOUTH, trimMat, true, "ter-sw");
+  addBox(2.2, 0.95, 0.45, OBS.CX + 3.1, OBS.TERRACE_Y + 0.48, OBS.TERRACE_Z_SOUTH, trimMat, true, "ter-se");
+  // Broad stairs descending +2m -> 0m directly onto Courtyard South Promenade
+  addRamp(OBS.CX - 2.3, OBS.CX + 2.3, -37.0, OBS.TERRACE_Z_NORTH + 0.25, "z", 0.0, OBS.TERRACE_Y, 10, warmFloorMat);
 
   // =========================================================================
   // 3. CENTRAL OBSERVATORY COURTYARD (0m) — Sunken Well + 4 Radial Bridges
@@ -418,30 +426,76 @@ export function buildObservatoryArchitecture(
   // =========================================================================
   // 4. EAST OPTICS LAB (+4m main, +8m north loft, +12m roof & skylight)
   // =========================================================================
-  // Broad stepped staircase climbing Courtyard East (x=-19.8, y=0) -> West Main Door (x=-14.8, y=+4.0)
-  addRamp(-19.8, OBS.OPT_MIN_X, -47.6, -44.4, "x", 0.0, OBS.OPT_FLOOR_Y, 12, warmFloorMat);
-  addFloorBox(-15.5, OBS.OPT_MIN_X + 0.1, -47.8, -44.2, OBS.OPT_FLOOR_Y, 0.5, warmFloorMat);
-  // Angled stone balustrades matching exact ramp slope (no floating flat bars!)
-  const stSlope = Math.atan2(OBS.OPT_FLOOR_Y, 5.0);
-  const stLen = Math.hypot(5.0, OBS.OPT_FLOOR_Y) + 0.3;
+  // Broad 20-step staircase climbing Courtyard East (x=-21.2, y=0) -> +4m Exterior Porch (x=-16.6, y=+4.0) (P0-04)
+  addFloorBox(-22.2, -20.8, -48.2, -43.8, 0.0, 0.4, warmFloorMat);
+  addRamp(-21.2, -16.6, -47.6, -44.4, "x", 0.0, OBS.OPT_FLOOR_Y, 20, warmFloorMat);
+  // Broad 2.0m-wide +4m exterior stone porch linking top of stair cleanly to West Main Door (z = -49.0)
+  addFloorBox(-16.8, OBS.OPT_MIN_X + 0.1, -50.6, -44.2, OBS.OPT_FLOOR_Y, 0.5, warmFloorMat);
+  // Foundation under exterior porch
+  addBox(2.0, 4.0, 6.4, -15.8, 2.0, -47.35, ivoryMat);
+  // Porch safety parapets (west edge north of stair & north/south edges — 1.54m clear walkway!)
+  addBox(0.32, 0.95, 2.9, -16.75, OBS.OPT_FLOOR_Y + 0.48, -49.15, trimMat, true, "opt-porch-w");
+  addBox(2.0, 0.95, 0.32, -15.8, OBS.OPT_FLOOR_Y + 0.48, -50.55, trimMat, true, "opt-porch-n");
+  addBox(2.0, 0.95, 0.32, -15.8, OBS.OPT_FLOOR_Y + 0.48, -44.15, trimMat, true, "opt-porch-s");
+
+  // Angled visual balustrades + solid side foundation colliders along exterior stairs (prevents walking sideways under stairs! P0-04)
+  const extRun = 4.6;
+  const stSlope = Math.atan2(OBS.OPT_FLOOR_Y, extRun);
+  const stLen = Math.hypot(extRun, OBS.OPT_FLOOR_Y) + 0.25;
   for (const [sz, id] of [[-47.75, "opt-st-n"], [-44.25, "opt-st-s"]] as const) {
-    const rail = addBox(stLen, 0.85, 0.34, -17.3, 2.38, sz, trimMat, true, id);
+    const rail = addBox(stLen, 0.85, 0.34, -18.9, 2.38, sz, trimMat, false, id, true);
     rail.rotation.z = stSlope;
+    // 5 stepped solid side-wall colliders from ground (y=0) up to handrail top matching exact ramp slope!
+    for (let s = 0; s < 5; s++) {
+      const t0 = s / 5;
+      const t1 = (s + 1) / 5;
+      const segMinX = -21.2 + t0 * extRun;
+      const segMaxX = -21.2 + t1 * extRun;
+      const segY = ((t0 + t1) / 2) * OBS.OPT_FLOOR_Y;
+      colliders.push({
+        id: `${id}-seg-${s}`,
+        minX: segMinX,
+        maxX: segMaxX,
+        minZ: sz - 0.18,
+        maxZ: sz + 0.18,
+        minY: 0.0,
+        maxY: segY + 1.05,
+        active: true,
+      });
+    }
   }
 
-  // Solid stone podium under Optics Lab (-12m..+4m)
-  addBox(10.0, 16.0, 12.0, -9.8, -4.0, -46.0, ivoryMat);
-
-  // Optics Lab Main Floor (+4m) with actual cutaway around Floor Observation Hole (-8.6, -46.0)
-  // North strip, South strip, West strip, East strip leaving a 1.6×1.6m open well shaft!
+  // Split stone podium under Optics Lab (-12m..+4m) AROUND the vertical Floor Observation Hole shaft! (P0-08)
+  // Leaves a genuine 1.68×1.68m open vertical shaft all the way down to -12m (ZERO solid floor cap!).
   const hx = OBS.HOLE_POS.x;
   const hz = OBS.HOLE_POS.z;
-  const hr = 0.78;
-  addFloorBox(OBS.OPT_MIN_X, OBS.OPT_MAX_X, OBS.OPT_MIN_Z, hz - hr, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
+  const hr = 0.84;
+  const podH = 16.0;
+  const podY = -4.0;
+  // North podium block (z: OPT_MIN_Z .. hz - hr)
+  addBox(OBS.OPT_MAX_X - OBS.OPT_MIN_X, podH, (hz - hr) - OBS.OPT_MIN_Z, (OBS.OPT_MIN_X + OBS.OPT_MAX_X) / 2, podY, (OBS.OPT_MIN_Z + (hz - hr)) / 2, ivoryMat, false, "pod-n", true);
+  // South podium block (z: hz + hr .. OPT_MAX_Z)
+  addBox(OBS.OPT_MAX_X - OBS.OPT_MIN_X, podH, OBS.OPT_MAX_Z - (hz + hr), (OBS.OPT_MIN_X + OBS.OPT_MAX_X) / 2, podY, ((hz + hr) + OBS.OPT_MAX_Z) / 2, ivoryMat, false, "pod-s", true);
+  // West podium block (x: OPT_MIN_X .. hx - hr, z: hz - hr .. hz + hr)
+  addBox((hx - hr) - OBS.OPT_MIN_X, podH, hr * 2, (OBS.OPT_MIN_X + (hx - hr)) / 2, podY, hz, ivoryMat, false, "pod-w", true);
+  // East podium block (x: hx + hr .. OPT_MAX_X, z: hz - hr .. hz + hr)
+  addBox(OBS.OPT_MAX_X - (hx + hr), podH, hr * 2, ((hx + hr) + OBS.OPT_MAX_X) / 2, podY, hz, ivoryMat, false, "pod-e", true);
+
+  // Optics Lab Main Floor (+4m) with cutaway around Floor Observation Hole AND ZERO overlap under U-turn stairs!
+  // Staircase occupies x: -10.0..-6.4, z: -52.5..-49.1 (cut out from flat +4m floorZones so stairs never overlap!)
+  // 1. South of hole (z: hz + hr .. OPT_MAX_Z, full width)
   addFloorBox(OBS.OPT_MIN_X, OBS.OPT_MAX_X, hz + hr, OBS.OPT_MAX_Z, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
-  addFloorBox(OBS.OPT_MIN_X, hx - hr, hz - hr, hz + hr, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
-  addFloorBox(hx + hr, OBS.OPT_MAX_X, hz - hr, hz + hr, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
-  // Solid floor zone cover across hole so player walks smoothly over closed lid (collider prevents falling when open)
+  // 2. West of hole (x: OPT_MIN_X .. hx - hr, z: -49.1 .. hz + hr)
+  addFloorBox(OBS.OPT_MIN_X, hx - hr, -49.1, hz + hr, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
+  // 3. East of hole (x: hx + hr .. OPT_MAX_X, z: -49.1 .. hz + hr)
+  addFloorBox(hx + hr, OBS.OPT_MAX_X, -49.1, hz + hr, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
+  // 4. Strip between hole and stairs (x: hx - hr .. hx + hr, z: -49.1 .. hz - hr)
+  addFloorBox(hx - hr, hx + hr, -49.1, hz - hr, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
+  // 5. West foyer & North Maintenance Alcove floor (x: OPT_MIN_X .. -10.0, z: OPT_MIN_Z .. -49.1)
+  addFloorBox(OBS.OPT_MIN_X, -10.0, OBS.OPT_MIN_Z, -49.1, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
+  // 6. East strip beside stairs (x: -6.4 .. OPT_MAX_X, z: OPT_MIN_Z .. -49.1)
+  addFloorBox(-6.4, OBS.OPT_MAX_X, OBS.OPT_MIN_Z, -49.1, OBS.OPT_FLOOR_Y, 0.35, warmFloorMat);
+  // Invisible walkable floorZone across hole so player walks smoothly over closed lid (invisible rim collider prevents falling when lid open)
   floorZones.push({ kind: "box", minX: hx - hr - 0.1, maxX: hx + hr + 0.1, minZ: hz - hr - 0.1, maxZ: hz + hr + 0.1, y: OBS.OPT_FLOOR_Y });
 
   // Two distinct sun-bleached fade patches on floor (physical clue for two windows!)
@@ -452,16 +506,18 @@ export function buildObservatoryArchitecture(
     depthWrite: false,
   });
   for (const fz of [OBS.WIN1_Z, OBS.WIN2_Z]) {
-    const patch = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), fadeMat);
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.0), fadeMat);
     patch.rotation.x = -Math.PI / 2;
-    patch.position.set(-7.6, OBS.OPT_FLOOR_Y + 0.015, fz);
+    patch.position.set(-7.5, OBS.OPT_FLOOR_Y + 0.015, fz);
     root.add(patch);
   }
-  // Worn bronze drag marks & rail track for Observation Chair (x = -10.8)
-  addBox(0.14, 0.03, 6.4, OBS.CHAIR_RAIL_X - 0.34, OBS.OPT_FLOOR_Y + 0.015, -45.7, bronzeMat);
-  addBox(0.14, 0.03, 6.4, OBS.CHAIR_RAIL_X + 0.34, OBS.OPT_FLOOR_Y + 0.015, -45.7, bronzeMat);
-  // Two subtle worn detent pegs along rail (0.38 = projection mark, 0.78 = White Tower sightline mark)
-  for (const mz of [-42.6 - 0.38 * 6.2, -42.6 - 0.78 * 6.2]) {
+  // Worn bronze drag marks & rail track for Observation Chair (x = -10.8, z: -42.0..-47.6)
+  const railLen = Math.abs(OBS.CHAIR_RAIL_Z1 - OBS.CHAIR_RAIL_Z0) + 0.4;
+  const railMidZ = (OBS.CHAIR_RAIL_Z0 + OBS.CHAIR_RAIL_Z1) / 2;
+  addBox(0.14, 0.03, railLen, OBS.CHAIR_RAIL_X - 0.34, OBS.OPT_FLOOR_Y + 0.015, railMidZ, bronzeMat);
+  addBox(0.14, 0.03, railLen, OBS.CHAIR_RAIL_X + 0.34, OBS.OPT_FLOOR_Y + 0.015, railMidZ, bronzeMat);
+  // Two subtle worn detent pegs along rail (0.42 = projection mark, 0.82 = White Tower sightline mark)
+  for (const mz of [OBS.CHAIR_RAIL_Z0 - 0.42 * 5.6, OBS.CHAIR_RAIL_Z0 - 0.82 * 5.6]) {
     const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 8), bronzeMat);
     peg.position.set(OBS.CHAIR_RAIL_X, OBS.OPT_FLOOR_Y + 0.025, mz);
     root.add(peg);
@@ -473,41 +529,52 @@ export function buildObservatoryArchitecture(
   root.add(arcTrack);
 
   // Narrow stone light slot running West from Window 2 wall-back duct to Floor Observation Hole
-  const slotBorder = addBox(2.9, 0.03, 0.42, -7.25, OBS.OPT_FLOOR_Y + 0.015, OBS.WIN2_Z, darkStoneMat);
-  void slotBorder;
-  addBox(0.42, 0.03, 2.8, -8.6, OBS.OPT_FLOOR_Y + 0.015, -47.3, darkStoneMat);
+  // Stops cleanly at the OUTER rim of the hole (never clips inside the open bronze circle! P0-08)
+  addBox(2.55, 0.03, 0.38, -7.25, OBS.OPT_FLOOR_Y + 0.015, OBS.WIN2_Z, darkStoneMat);
+  addBox(0.38, 0.03, 1.38, hx, OBS.OPT_FLOOR_Y + 0.015, -47.52, darkStoneMat);
 
   // Optics Lab Perimeter Walls (+4m..+12m) with real openings!
-  // West wall (x = -14.8): main door opening (z:-47.2..-44.8, y:4.0..7.2) + NW sighting window toward White Tower (z:-49.2..-47.4, y:5.2..7.0)
-  addBox(0.5, 8.0, 4.8, OBS.OPT_MIN_X, 8.0, -42.4, ivoryMat, true, "opt-w-s");
-  addBox(0.5, 8.0, 2.6, OBS.OPT_MIN_X, 8.0, -50.7, ivoryMat, true, "opt-w-n");
-  addBox(0.5, 1.2, 2.2, OBS.OPT_MIN_X, 4.6, -48.3, ivoryMat, true, "opt-w-nw-low");
-  addBox(0.5, 4.8, 2.2, OBS.OPT_MIN_X, 9.6, -48.3, ivoryMat);
-  addBox(0.5, 4.8, 2.4, OBS.OPT_MIN_X, 9.6, OBS.WEST_DOOR_Z, ivoryMat);
-  // Decorative thick door surround
-  addBox(0.85, 3.6, 0.45, OBS.OPT_MIN_X - 0.1, 5.8, -47.35, trimMat);
-  addBox(0.85, 3.6, 0.45, OBS.OPT_MIN_X - 0.1, 5.8, -44.65, trimMat);
-  addBox(0.9, 0.55, 3.2, OBS.OPT_MIN_X - 0.1, 7.4, OBS.WEST_DOOR_Z, trimMat);
+  // West wall (x = -14.8):
+  //   Solid wall behind Mural & Projection Wall (z: -47.8..-39.5) — ZERO door obstruction! (P0-03)
+  //   West Main Door opening (z: -50.2..-47.8, y: 4.0..7.2)
+  //   North corner pier (z: -52.5..-50.2)
+  addBox(0.5, 8.0, 8.3, OBS.OPT_MIN_X, 8.0, -43.65, ivoryMat, true, "opt-w-s");
+  addBox(0.5, 8.0, 2.3, OBS.OPT_MIN_X, 8.0, -51.35, ivoryMat, true, "opt-w-n");
+  addBox(0.5, 4.8, 2.4, OBS.OPT_MIN_X, 9.6, OBS.WEST_DOOR_Z, ivoryMat, false, "opt-w-door-top", true);
+  // Decorative thick door surround around West Main Door (z = -49.0)
+  addBox(0.85, 3.6, 0.42, OBS.OPT_MIN_X - 0.1, 5.8, -50.35, trimMat);
+  addBox(0.85, 3.6, 0.42, OBS.OPT_MIN_X - 0.1, 5.8, -47.65, trimMat);
+  addBox(0.9, 0.55, 3.1, OBS.OPT_MIN_X - 0.1, 7.4, OBS.WEST_DOOR_Z, trimMat);
 
-  // South wall (z = -40.0)
+  // South wall (z = -39.5)
   addBox(10.4, 8.0, 0.5, -9.8, 8.0, OBS.OPT_MAX_Z, ivoryMat, true, "opt-s");
 
-  // North wall (z = -52.0): North Maintenance Door at +8m (x: -12.0..-9.6, y: 8.0..10.8)
-  addBox(10.4, 4.0, 0.5, -9.8, 6.0, OBS.OPT_MIN_Z, ivoryMat, true, "opt-n-low");
-  addBox(2.8, 4.0, 0.5, -13.4, 10.0, OBS.OPT_MIN_Z, ivoryMat, true, "opt-n-hw");
-  addBox(4.8, 4.0, 0.5, -7.2, 10.0, OBS.OPT_MIN_Z, ivoryMat, true, "opt-n-he");
-  addBox(2.4, 1.2, 0.5, OBS.NORTH_DOOR_X, 11.4, OBS.OPT_MIN_Z, ivoryMat);
+  // North wall (z = -52.5):
+  //   - Lower solid wall (y: 4.0..6.8) full width
+  //   - Clerestory White Tower Sighting Window opening (x: -13.6..-11.8, y: 6.8..9.6) (P1-02)
+  //   - North Maintenance Door at +8m (x: -11.7..-9.9, y: 8.0..10.8)
+  addBox(10.4, 2.8, 0.5, -9.8, 5.4, OBS.OPT_MIN_Z, ivoryMat, true, "opt-n-low");
+  // West of clerestory (x: -14.8..-13.6, y: 6.8..12.0)
+  addBox(1.2, 5.2, 0.5, -14.2, 9.4, OBS.OPT_MIN_Z, ivoryMat, true, "opt-n-cw");
+  // Above clerestory (x: -13.6..-11.8, y: 9.6..12.0)
+  addBox(1.8, 2.4, 0.5, -12.7, 10.8, OBS.OPT_MIN_Z, ivoryMat, false, "opt-n-ctop", true);
+  // Clerestory sill & trim frame
+  addBox(2.0, 0.16, 0.65, -12.7, 6.8, OBS.OPT_MIN_Z, trimMat);
+  addBox(2.0, 0.16, 0.65, -12.7, 9.6, OBS.OPT_MIN_Z, trimMat);
+  // Below North Door (x: -11.8..-4.8, y: 6.8..8.0)
+  addBox(7.0, 1.2, 0.5, -8.3, 7.4, OBS.OPT_MIN_Z, ivoryMat, true, "opt-n-mid");
+  // East of North Door (x: -9.9..-4.8, y: 8.0..12.0)
+  addBox(5.1, 4.0, 0.5, -7.35, 10.0, OBS.OPT_MIN_Z, ivoryMat, true, "opt-n-he");
+  // Above North Door (x: -11.7..-9.9, y: 10.8..12.0)
+  addBox(1.8, 1.2, 0.5, OBS.NORTH_DOOR_X, 11.4, OBS.OPT_MIN_Z, ivoryMat, false, "opt-n-dtop", true);
 
-  // East wall (x = -4.8): REAL thick-framed Window 1 (z=-43.2) & Window 2 (z=-48.6), y=5.4..8.4
-  // Below windows (y = 4.0..5.4)
-  addBox(0.55, 1.4, 12.0, OBS.OPT_MAX_X, 4.7, -46.0, ivoryMat, true, "opt-e-low");
-  // Above windows (y = 8.4..12.0)
-  addBox(0.55, 3.6, 12.0, OBS.OPT_MAX_X, 10.2, -46.0, ivoryMat);
-  // Piers between/around windows
-  addBox(0.55, 3.0, 1.9, OBS.OPT_MAX_X, 6.9, -40.95, ivoryMat, true, "opt-e-p1");
-  addBox(0.55, 3.0, 2.8, OBS.OPT_MAX_X, 6.9, -45.9, ivoryMat, true, "opt-e-p2");
-  addBox(0.55, 3.0, 2.1, OBS.OPT_MAX_X, 6.9, -50.95, ivoryMat, true, "opt-e-p3");
-  // Thick carved stone window frames & sills (no flat cutouts!)
+  // East wall (x = -4.8): REAL thick-framed Window 1 (z=-43.2) & Window 2 (z=-48.2), y=5.4..8.4
+  addBox(0.55, 1.4, 13.0, OBS.OPT_MAX_X, 4.7, -46.0, ivoryMat, true, "opt-e-low");
+  addBox(0.55, 3.6, 13.0, OBS.OPT_MAX_X, 10.2, -46.0, ivoryMat, false, "opt-e-hi", true);
+  // Piers between/around windows (Win1: -44.5..-41.9, Win2: -49.5..-46.9)
+  addBox(0.55, 3.0, 2.4, OBS.OPT_MAX_X, 6.9, -40.7, ivoryMat, true, "opt-e-p1");
+  addBox(0.55, 3.0, 2.4, OBS.OPT_MAX_X, 6.9, -45.7, ivoryMat, true, "opt-e-p2");
+  addBox(0.55, 3.0, 3.0, OBS.OPT_MAX_X, 6.9, -51.0, ivoryMat, true, "opt-e-p3");
   for (const wz of [OBS.WIN1_Z, OBS.WIN2_Z]) {
     addBox(0.85, 0.22, 2.9, OBS.OPT_MAX_X - 0.1, OBS.WIN_Y_MIN, wz, trimMat);
     addBox(0.85, 0.22, 2.9, OBS.OPT_MAX_X - 0.1, OBS.WIN_Y_MAX, wz, trimMat);
@@ -515,34 +582,59 @@ export function buildObservatoryArchitecture(
     addBox(0.85, 3.2, 0.24, OBS.OPT_MAX_X - 0.1, 6.9, wz + 1.35, trimMat);
   }
 
-  // +12m Roof with Open Skylight Frame + Ceiling Wood Beams, Pulleys & Heavy Chains
-  addBox(10.6, 0.45, 3.6, -9.8, OBS.OPT_ROOF_Y, -41.8, ivoryMat);
-  addBox(10.6, 0.45, 3.6, -9.8, OBS.OPT_ROOF_Y, -50.2, ivoryMat);
-  addBox(2.6, 0.45, 4.8, -13.5, OBS.OPT_ROOF_Y, -46.0, ivoryMat);
-  addBox(2.6, 0.45, 4.8, -6.1, OBS.OPT_ROOF_Y, -46.0, ivoryMat);
-  // Skylight mullions
+  // +12m Roof with Open Skylight Frame + Ceiling Wood Beams
+  addBox(10.6, 0.45, 4.1, -9.8, OBS.OPT_ROOF_Y, -41.55, ivoryMat, false, "opt-roof-s", true);
+  addBox(10.6, 0.45, 4.1, -9.8, OBS.OPT_ROOF_Y, -50.45, ivoryMat, false, "opt-roof-n", true);
+  addBox(2.6, 0.45, 4.8, -13.5, OBS.OPT_ROOF_Y, -46.0, ivoryMat, false, "opt-roof-w", true);
+  addBox(2.6, 0.45, 4.8, -6.1, OBS.OPT_ROOF_Y, -46.0, ivoryMat, false, "opt-roof-e", true);
   addBox(4.8, 0.14, 0.16, -9.8, OBS.OPT_ROOF_Y - 0.05, -46.0, darkWoodMat);
   addBox(0.16, 0.14, 4.8, -9.8, OBS.OPT_ROOF_Y - 0.05, -46.0, darkWoodMat);
-  // Heavy interior ceiling wood beams
   for (const bx of [-12.8, -9.8, -6.8]) {
-    addBox(0.28, 0.36, 11.4, bx, OBS.OPT_ROOF_Y - 0.38, -46.0, darkWoodMat);
+    addBox(0.28, 0.36, 12.4, bx, OBS.OPT_ROOF_Y - 0.38, -46.0, darkWoodMat);
   }
 
-  // +8m North Maintenance Loft with REAL stairwell cutout (ZERO overlapping floor above the descending ramp!)
-  //   North strip connects North Door (-10.8, -52.0) straight across to the west stair landing
-  addFloorBox(-14.5, -5.2, -52.4, -50.2, OBS.OPT_LOFT_Y, 0.3, darkWoodMat);
-  //   West stair landing connects North strip straight into the top of the ramp at x = -11.8
-  addFloorBox(-14.5, -11.8, -50.2, -49.0, OBS.OPT_LOFT_Y, 0.3, darkWoodMat);
-  //   East stub beside base of ramp (does not overlap ramp x: -11.8..-6.2)
-  addFloorBox(-6.2, -5.2, -50.2, -49.0, OBS.OPT_LOFT_Y, 0.3, darkWoodMat);
-  // Loft guard rail — west landing & east stub only, leaving stairwell completely open
-  addBox(2.4, 0.9, 0.16, -13.3, OBS.OPT_LOFT_Y + 0.45, -49.05, darkWoodMat, true, "opt-loft-rail-w");
-  // Interior wooden staircase descending cleanly in the stairwell cutout from +8m (x=-11.8) -> +4m (x=-6.2)
-  addRamp(-11.8, -6.2, -50.2, -48.9, "x", OBS.OPT_LOFT_Y, OBS.OPT_FLOOR_Y, 10, darkWoodMat);
+  // =========================================================================
+  // +8m NORTH LOFT & 20-STEP U-TURN SWITCHBACK STAIRCASE (P0-04)
+  // Completely clear of Sliding Stone Wall (x=-5.95), Window 2, West Door, & White Tower clerestory!
+  // =========================================================================
+  // Top Loft Landing (+8m): x: -11.8..-10.0, z: -52.5..-50.7 (North Door enters at x=-10.8)
+  addFloorBox(-11.8, -10.0, OBS.OPT_MIN_Z, -50.7, OBS.OPT_LOFT_Y, 0.3, darkWoodMat);
+  // Guard rails around West & South edges of Top Loft Landing
+  addBox(0.16, 0.95, 1.8, -11.78, OBS.OPT_LOFT_Y + 0.48, -51.6, darkWoodMat, true, "opt-loft-rail-w");
+  addBox(1.8, 0.95, 0.16, -10.9, OBS.OPT_LOFT_Y + 0.48, -50.72, darkWoodMat, true, "opt-loft-rail-s");
 
-  // Exterior Giant Slow-Turning Bronze Astronomical Ring framed gracefully ABOVE West Main Door!
+  // Flight 1 (10 steps, Eastbound +X, y: +8.0 -> +6.0): x: -10.0..-7.8, z: -52.3..-50.7 (20cm rise × 22cm tread)
+  addRamp(-10.0, -7.8, -52.3, -50.7, "x", OBS.OPT_LOFT_Y, 6.0, 10, darkWoodMat);
+  // Mid Landing (+6.0m): x: -7.8..-6.4, z: -52.3..-49.1 (1.4m × 3.2m)
+  addFloorBox(-7.8, -6.4, -52.3, -49.1, 6.0, 0.3, darkWoodMat);
+  // Flight 2 (10 steps, Westbound -X, y: +6.0 -> +4.0): x: -7.8..-10.0, z: -50.7..-49.1 (20cm rise × 22cm tread)
+  addRamp(-10.0, -7.8, -50.7, -49.1, "x", OBS.OPT_FLOOR_Y, 6.0, 10, darkWoodMat);
+
+  // Continuous solid stair enclosures & side colliders (ZERO side-passing or under-stair clipping! P0-04)
+  // 1. Solid enclosed masonry base under Flight 1 & Mid Landing (visual fills to +5.9m; collider maxY=5.45 clears Flight 2 climbers stepping onto +6.0m Mid Landing!)
+  addBox(3.6, 1.9, 1.7, -8.2, 4.95, -51.55, ivoryMat, false, "opt-stair-under1-vis", true);
+  addBox(1.4, 1.9, 1.6, -7.1, 4.95, -49.9, ivoryMat, false, "opt-stair-under-mid-vis", true);
+  colliders.push(
+    { id: "opt-stair-under1", minX: -10.0, maxX: -6.4, minZ: -52.4, maxZ: -50.7, minY: 4.0, maxY: 5.45, active: true },
+    { id: "opt-stair-under-mid", minX: -7.8, maxX: -6.4, minZ: -50.7, maxZ: -49.1, minY: 4.0, maxY: 5.45, active: true },
+  );
+  // 2. Center divider wall between Flight 1 & Flight 2 (z = -50.7, y: 4.0..8.9)
+  addBox(2.3, 4.9, 0.16, -8.9, 6.45, -50.7, darkWoodMat, true, "opt-stair-midwall");
+  // 3. Continuous South side wall along Flight 2 & Mid Landing (z = -49.05, y: 4.0..7.0, west end at -9.75 for wide stair-foot entry!)
+  addBox(3.4, 3.0, 0.18, -8.05, 5.5, -49.05, darkWoodMat, true, "opt-stair-southwall");
+  // 4. Continuous East wall separating staircase cleanly from Sliding Stone Wall (x = -6.38, y: 4.0..7.4)
+  addBox(0.18, 3.4, 3.4, -6.38, 5.7, -50.7, ivoryMat, true, "opt-stair-eastwall");
+  // 5. Stepped solid enclosure under Flight 2 so nothing floats or leaves hollow gap
+  for (let i = 0; i < 4; i++) {
+    const t = (i + 0.5) / 4;
+    const bx = -10.0 + t * 2.2;
+    const bh = t * 1.9;
+    addBox(0.58, bh, 1.55, bx, OBS.OPT_FLOOR_Y + bh / 2, -49.9, darkWoodMat, false, `opt-st2-fill-${i}`, true);
+  }
+
+  // Exterior Giant Slow-Turning Bronze Astronomical Ring framed gracefully on West Facade!
   const exteriorRing = new THREE.Group();
-  exteriorRing.position.set(OBS.OPT_MIN_X - 0.55, 9.55, OBS.WEST_DOOR_Z);
+  exteriorRing.position.set(OBS.OPT_MIN_X - 0.55, 9.55, -46.0);
   root.add(exteriorRing);
   const extR1 = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.14, 8, 32), bronzeMat);
   extR1.rotation.y = Math.PI / 2;
@@ -552,32 +644,32 @@ export function buildObservatoryArchitecture(
   extR2.rotation.x = 0.55;
   exteriorRing.add(extR2);
 
-  // Environmental storytelling props: Study table, secondary chair, wooden crates, scroll racks, vines
-  addBox(3.0, 0.12, 1.4, OBS.TABLE_POS.x, 4.84, OBS.TABLE_POS.z, darkWoodMat, true, "opt-table");
-  for (const [lx, lz] of [[-1.3, -0.55], [1.3, -0.55], [-1.3, 0.55], [1.3, 0.55]]) {
+  // Environmental storytelling props: Study table, secondary chair, wooden crates, alcove bench, vines
+  addBox(3.0, 0.12, 1.3, OBS.TABLE_POS.x, 4.84, OBS.TABLE_POS.z, darkWoodMat, true, "opt-table");
+  for (const [lx, lz] of [[-1.3, -0.5], [1.3, -0.5], [-1.3, 0.5], [1.3, 0.5]]) {
     addBox(0.14, 0.84, 0.14, OBS.TABLE_POS.x + lx, 4.42, OBS.TABLE_POS.z + lz, darkWoodMat);
   }
   // Scattered research papers & stylus on table
-  addBox(0.45, 0.015, 0.34, -8.35, 4.91, -41.05, ivoryMat);
-  addBox(0.32, 0.015, 0.28, -9.6, 4.91, -41.1, trimMat);
+  addBox(0.45, 0.015, 0.34, OBS.TABLE_POS.x + 0.55, 4.91, OBS.TABLE_POS.z + 0.2, ivoryMat);
+  addBox(0.32, 0.015, 0.28, OBS.TABLE_POS.x - 0.65, 4.91, OBS.TABLE_POS.z + 0.2, trimMat);
   // Secondary smaller chair in corner
-  addBox(0.55, 0.08, 0.55, -6.4, 4.46, -41.3, darkWoodMat);
-  addBox(0.55, 0.6, 0.08, -6.4, 4.8, -41.05, darkWoodMat);
+  addBox(0.55, 0.08, 0.55, -6.4, 4.46, -40.7, darkWoodMat);
+  addBox(0.55, 0.6, 0.08, -6.4, 4.8, -40.45, darkWoodMat);
   for (const [cx, cz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) {
-    addBox(0.06, 0.46, 0.06, -6.4 + cx, 4.23, -41.3 + cz, darkWoodMat);
+    addBox(0.06, 0.46, 0.06, -6.4 + cx, 4.23, -40.7 + cz, darkWoodMat);
   }
-  // Wooden crates & scroll rack in SE/NE corners
-  addBox(0.9, 0.8, 0.85, -5.8, 4.4, -40.9, darkWoodMat, true, "opt-crate1");
-  addBox(0.65, 0.6, 0.65, -5.9, 5.1, -40.95, darkWoodMat);
-  // Maintenance alcove workbench (revealed when Stone Wall slides across Window 2 in State B/C)
-  addBox(2.4, 0.12, 1.0, OBS.ALCOVE_CENTER.x, 4.84, OBS.ALCOVE_CENTER.z, darkWoodMat, true, "opt-alcove-bench");
-  addBox(0.14, 0.84, 0.85, OBS.ALCOVE_CENTER.x - 1.05, 4.42, OBS.ALCOVE_CENTER.z, darkWoodMat);
-  addBox(0.14, 0.84, 0.85, OBS.ALCOVE_CENTER.x + 1.05, 4.42, OBS.ALCOVE_CENTER.z, darkWoodMat);
+  // Wooden crates in SE corner
+  addBox(0.9, 0.8, 0.85, -5.7, 4.4, -40.4, darkWoodMat, true, "opt-crate1");
+  addBox(0.65, 0.6, 0.65, -5.8, 5.1, -40.45, darkWoodMat);
+  // Maintenance alcove workbench (under +8m top loft, revealed when Stone Wall slides across Window 2 in State B/C)
+  addBox(1.5, 0.12, 0.9, OBS.ALCOVE_CENTER.x, 4.84, OBS.ALCOVE_CENTER.z, darkWoodMat, true, "opt-alcove-bench");
+  addBox(0.14, 0.84, 0.78, OBS.ALCOVE_CENTER.x - 0.65, 4.42, OBS.ALCOVE_CENTER.z, darkWoodMat);
+  addBox(0.14, 0.84, 0.78, OBS.ALCOVE_CENTER.x + 0.65, 4.42, OBS.ALCOVE_CENTER.z, darkWoodMat);
   // Partial cross-section sketch parchment on alcove bench (visual clue, NO answer angle!)
-  addBox(0.56, 0.015, 0.42, OBS.ALCOVE_CENTER.x + 0.55, 4.91, OBS.ALCOVE_CENTER.z, trimMat);
+  addBox(0.48, 0.015, 0.36, OBS.ALCOVE_CENTER.x + 0.38, 4.91, OBS.ALCOVE_CENTER.z, trimMat);
   // Exterior vines adorning Optics Lab west facade
-  addVine(OBS.OPT_MIN_X - 0.35, 11.4, -41.8, 3.6);
-  addVine(OBS.OPT_MIN_X - 0.35, 11.4, -50.2, 4.2);
+  addVine(OBS.OPT_MIN_X - 0.35, 11.4, -41.5, 3.6);
+  addVine(OBS.OPT_MIN_X - 0.35, 11.4, -50.8, 4.0);
 
   // Subtle dynamic indoor point light reflecting blinds/sealed-wall darkness
   const opticsAmbientLight = new THREE.PointLight("#ffefd0", 2.2, 18, 1.2);
@@ -648,25 +740,25 @@ export function buildObservatoryArchitecture(
     addBox(rw, 0.18, rd, rx, OBS.POOL_WATER_Y - 0.05, rz, darkWoodMat).rotation.y = rot;
   }
 
-  // -7m Submerged Giant Bronze Waterwheel & Horizontal Gear Assembly (static until future chapters)
+  // -7m Submerged Giant Bronze Waterwheel & Horizontal Gear Assembly (offset NW clear of East-rim -> mirror-array sightline! P1-06)
   const waterwheel = new THREE.Group();
-  waterwheel.position.set(OBS.POOL_CX - 1.6, OBS.POOL_WHEEL_Y, OBS.POOL_CZ - 1.0);
+  waterwheel.position.set(OBS.POOL_CX - 2.4, OBS.POOL_WHEEL_Y, OBS.POOL_CZ - 2.3);
   root.add(waterwheel);
-  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.28, 8, 24), bronzeMat);
+  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.28, 8, 24), bronzeMat);
   wheelRim.rotation.y = 0.4;
   waterwheel.add(wheelRim);
   for (let i = 0; i < 10; i++) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.18, 6.2, 0.18), bronzeMat);
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.18, 6.0, 0.18), bronzeMat);
     spoke.rotation.z = (i / 10) * Math.PI;
     spoke.rotation.y = 0.4;
     waterwheel.add(spoke);
   }
-  const horizGear = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.22, 6, 18), bronzeMat);
+  const horizGear = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.22, 6, 18), bronzeMat);
   horizGear.rotation.x = Math.PI / 2;
-  horizGear.position.set(OBS.POOL_CX + 0.8, OBS.POOL_WHEEL_Y - 0.8, OBS.POOL_CZ + 0.6);
+  horizGear.position.set(OBS.POOL_CX - 0.4, OBS.POOL_WHEEL_Y - 0.8, OBS.POOL_CZ - 2.3);
   root.add(horizGear);
-  // Horizontal drive shaft linking pool wheel eastward toward Courtyard Armillary
-  addBox(12.0, 0.35, 0.35, OBS.POOL_CX + 7.2, OBS.POOL_WHEEL_Y, OBS.POOL_CZ, bronzeMat);
+  // Horizontal drive shaft linking pool wheel eastward toward Courtyard Armillary (offset North clear of mirror sightline)
+  addBox(12.0, 0.35, 0.35, OBS.POOL_CX + 6.4, OBS.POOL_WHEEL_Y, OBS.POOL_CZ - 2.3, bronzeMat);
 
   // -12m Pool floor + mirror array + partially submerged desk/arch
   const poolFloor = new THREE.Mesh(new THREE.CircleGeometry(OBS.POOL_INNER_R, 32), darkStoneMat);
@@ -705,59 +797,88 @@ export function buildObservatoryArchitecture(
   shaftWalls.material.side = THREE.BackSide;
   root.add(shaftWalls);
 
-  // Fixed 45° bronze diagonal mirror at bottom of East shaft (-8.6, -12.0, -46.0)
-  const mirror45 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 1.4), bronzeMat);
-  mirror45.position.set(OBS.CHANNEL_EAST_X, OBS.CHANNEL_Y + 0.45, OBS.CHANNEL_Z);
-  mirror45.rotation.z = Math.PI / 4;
-  root.add(mirror45);
+  // Fixed 45° bronze diagonal mirror at bottom of East shaft (-8.6, -12.0, -46.0) with bright specular face (P0-08)
+  const mirror45Group = new THREE.Group();
+  mirror45Group.position.set(OBS.CHANNEL_EAST_X, OBS.CHANNEL_Y + 0.7, OBS.CHANNEL_Z);
+  mirror45Group.rotation.z = Math.PI / 4;
+  root.add(mirror45Group);
+  const mirror45 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 1.45), bronzeMat);
+  mirror45Group.add(mirror45);
+  const mirror45Face = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.22, 1.22),
+    new THREE.MeshStandardMaterial({
+      color: "#d9ecf5",
+      emissive: "#557280",
+      emissiveIntensity: 0.38,
+      roughness: 0.14,
+      metalness: 0.55,
+      side: THREE.DoubleSide,
+    }),
+  );
+  mirror45Face.rotation.x = -Math.PI / 2;
+  mirror45Face.position.y = 0.08;
+  mirror45Group.add(mirror45Face);
+  // Subtle shaft rim/bottom depth illumination so the 16m shaft and 45° mirror read clearly even in smooth quality
+  const shaftDepthLight = new THREE.PointLight("#a8c4d4", 1.1, 18, 1.2);
+  shaftDepthLight.position.set(OBS.HOLE_POS.x, -8.8, OBS.HOLE_POS.z);
+  root.add(shaftDepthLight);
+  // Bronze depth marker rings inside vertical shaft for unmistakable sense of depth
+  for (const ry of [1.0, -3.0, -7.0, -10.5]) {
+    const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.04, 6, 20), bronzeMat);
+    dRing.rotation.x = Math.PI / 2;
+    dRing.position.set(OBS.HOLE_POS.x, ry, OBS.HOLE_POS.z);
+    root.add(dRing);
+  }
 
   // Horizontal underground water conduit shell (-8.6 -> -41.2 at y=-12)
   const chanLen = OBS.CHANNEL_EAST_X - OBS.CHANNEL_WEST_X;
   addBox(chanLen, 0.25, 2.2, (OBS.CHANNEL_EAST_X + OBS.CHANNEL_WEST_X) / 2, OBS.CHANNEL_Y - 0.1, OBS.CHANNEL_Z, darkStoneMat);
   addBox(chanLen, 0.25, 2.2, (OBS.CHANNEL_EAST_X + OBS.CHANNEL_WEST_X) / 2, OBS.CHANNEL_Y + 2.2, OBS.CHANNEL_Z, darkStoneMat);
+  // Side walls of underground conduit for authentic periscope tunnel framing
+  addBox(chanLen, 2.3, 0.22, (OBS.CHANNEL_EAST_X + OBS.CHANNEL_WEST_X) / 2, OBS.CHANNEL_Y + 1.05, OBS.CHANNEL_Z - 1.1, darkStoneMat);
+  addBox(chanLen, 2.3, 0.22, (OBS.CHANNEL_EAST_X + OBS.CHANNEL_WEST_X) / 2, OBS.CHANNEL_Y + 1.05, OBS.CHANNEL_Z + 1.1, darkStoneMat);
 
   // State C golden optical beams in shaft & underground channel (initially hidden — NO false dots!)
   const shaftBeamMat = new THREE.MeshBasicMaterial({
-    color: "#ffd980",
+    color: "#ffd66b",
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const verticalShaftBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 15.6, 12), shaftBeamMat);
+  const verticalShaftBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 15.6, 12), shaftBeamMat);
   verticalShaftBeamMesh.position.set(OBS.HOLE_POS.x, -4.0, OBS.HOLE_POS.z);
   root.add(verticalShaftBeamMesh);
 
   const horizBeamMat = new THREE.MeshBasicMaterial({
-    color: "#ffda7d",
+    color: "#ffd66b",
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const undergroundBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, chanLen, 12), horizBeamMat);
+  const undergroundBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, chanLen, 12), horizBeamMat);
   undergroundBeamMesh.rotation.z = Math.PI / 2;
-  undergroundBeamMesh.position.set((OBS.CHANNEL_EAST_X + OBS.CHANNEL_WEST_X) / 2, OBS.CHANNEL_Y + 0.6, OBS.CHANNEL_Z);
+  undergroundBeamMesh.position.set((OBS.CHANNEL_EAST_X + OBS.CHANNEL_WEST_X) / 2, OBS.CHANNEL_Y + 0.75, OBS.CHANNEL_Z);
   root.add(undergroundBeamMesh);
 
-  // Steady golden landing point & underwater light bloom at West Pool -12m mirror array
+  // Steady amber-gold landing point, concentric caustic halo & surface shimmer at West Pool -12m mirror array (P1-06)
   const poolGoldenDot = new THREE.Mesh(
-    new THREE.SphereGeometry(0.75, 16, 12),
+    new THREE.SphereGeometry(0.95, 16, 12),
     new THREE.MeshBasicMaterial({
-      color: "#ffe494",
+      color: "#ffbe3b",
       transparent: true,
       opacity: 0,
-      blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
   );
-  poolGoldenDot.position.set(OBS.CHANNEL_WEST_X, OBS.POOL_FLOOR_Y + 1.0, OBS.POOL_CZ);
+  poolGoldenDot.position.set(OBS.CHANNEL_WEST_X, OBS.POOL_FLOOR_Y + 1.1, OBS.POOL_CZ);
   root.add(poolGoldenDot);
 
-  const poolUnderwaterGlow = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.35, 1.85, 8.8, 16, 1, true),
+  const poolCausticRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.05, 2.35, 28),
     new THREE.MeshBasicMaterial({
-      color: "#ffd97d",
+      color: "#ffd257",
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -765,12 +886,42 @@ export function buildObservatoryArchitecture(
       side: THREE.DoubleSide,
     }),
   );
-  poolUnderwaterGlow.position.set(OBS.CHANNEL_WEST_X + 0.6, -7.6, OBS.POOL_CZ);
-  poolUnderwaterGlow.rotation.z = -0.18;
+  poolCausticRing.rotation.x = -Math.PI / 2;
+  poolCausticRing.position.set(OBS.CHANNEL_WEST_X, OBS.POOL_FLOOR_Y + 0.14, OBS.POOL_CZ);
+  root.add(poolCausticRing);
+
+  const poolSurfaceShimmer = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 1.85, 28),
+    new THREE.MeshBasicMaterial({
+      color: "#ffcb47",
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  poolSurfaceShimmer.rotation.x = -Math.PI / 2;
+  poolSurfaceShimmer.position.set(OBS.CHANNEL_WEST_X + 0.35, OBS.POOL_WATER_Y - 0.03, OBS.POOL_CZ);
+  root.add(poolSurfaceShimmer);
+
+  const poolUnderwaterGlow = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.65, 2.2, 8.8, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: "#ffc947",
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  poolUnderwaterGlow.position.set(OBS.CHANNEL_WEST_X + 0.3, -7.6, OBS.POOL_CZ);
+  poolUnderwaterGlow.rotation.z = -0.14;
   root.add(poolUnderwaterGlow);
 
-  const poolGoldenLight = new THREE.PointLight("#ffd678", 0, 14, 1.2);
-  poolGoldenLight.position.set(OBS.CHANNEL_WEST_X + 0.5, -5.0, OBS.POOL_CZ);
+  const poolGoldenLight = new THREE.PointLight("#ffc845", 0, 18, 1.1);
+  poolGoldenLight.position.set(OBS.CHANNEL_WEST_X + 0.4, -5.0, OBS.POOL_CZ);
   root.add(poolGoldenLight);
 
   // =========================================================================
@@ -794,13 +945,13 @@ export function buildObservatoryArchitecture(
   const echoSlope = Math.atan2(OBS.ECHO_HIGH_Y, 17.0);
   const echoRail = addBox(Math.hypot(17.0, OBS.ECHO_HIGH_Y), 0.14, 0.14, -25.5, 4.9, -57.2, bronzeMat);
   echoRail.rotation.z = echoSlope;
-  // +8m elevated walkway connecting ramp top directly to Optics Lab North Maintenance Door (-10.8, +8.0, -52.0)
+  // +8m elevated walkway connecting ramp top directly to Optics Lab North Maintenance Door (-10.8, +8.0, -52.5)
   addFloorBox(-17.4, -9.2, -60.2, -56.8, OBS.ECHO_HIGH_Y, 0.4, warmFloorMat);
-  addFloorBox(-12.4, -9.2, -56.9, -51.9, OBS.ECHO_HIGH_Y, 0.4, warmFloorMat);
+  addFloorBox(-12.2, -9.4, -56.9, OBS.NORTH_DOOR_Z + 0.1, OBS.ECHO_HIGH_Y, 0.4, warmFloorMat);
   // Safety parapets along +8m walkway
   addBox(26.0, 0.95, 0.28, -22.0, OBS.ECHO_HIGH_Y + 0.48, -60.1, trimMat, true, "echo-rail-n");
-  addBox(0.28, 0.95, 5.2, -9.3, OBS.ECHO_HIGH_Y + 0.48, -54.5, trimMat, true, "echo-rail-e");
-  addBox(0.28, 0.95, 5.2, -12.3, OBS.ECHO_HIGH_Y + 0.48, -54.5, trimMat, true, "echo-rail-w");
+  addBox(0.28, 0.95, 4.6, -9.4, OBS.ECHO_HIGH_Y + 0.48, -54.8, trimMat, true, "echo-rail-e");
+  addBox(0.28, 0.95, 4.6, -12.2, OBS.ECHO_HIGH_Y + 0.48, -54.8, trimMat, true, "echo-rail-w");
 
   // Static bronze resonance pipes & cross-building shafts grounded cleanly onto stone arcade!
   for (const px of [-33.2, -32.2, -31.2, -21.0, -20.0]) {
@@ -829,18 +980,18 @@ export function buildObservatoryArchitecture(
   const tMid = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 5.2, 22, 10), towerWhiteMat);
   tMid.position.y = 26;
   towerG.add(tMid);
-  // Glowing / notched upper story (Easter egg detail visible through chair dual bronze rings!)
+  // Glowing / notched upper story (Easter egg detail visible through chair dual bronze rings! P1-02)
   const tNotch = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 5.5, 10), trimMat);
-  tNotch.position.y = 39.5;
+  tNotch.position.y = OBS.WHITE_TOWER_NOTCH_Y;
   towerG.add(tNotch);
   const tGlow = new THREE.Mesh(
-    new THREE.SphereGeometry(1.5, 10, 10),
+    new THREE.SphereGeometry(1.75, 12, 12),
     new THREE.MeshBasicMaterial({ color: "#ffe7a3" }),
   );
-  tGlow.position.set(0.8, 40.5, 2.8);
+  tGlow.position.set(0.6, OBS.WHITE_TOWER_NOTCH_Y, 2.8);
   towerG.add(tGlow);
-  const tSpire = new THREE.Mesh(new THREE.ConeGeometry(4.2, 14, 10), towerWhiteMat);
-  tSpire.position.y = 49;
+  const tSpire = new THREE.Mesh(new THREE.ConeGeometry(4.2, 12, 10), towerWhiteMat);
+  tSpire.position.y = OBS.WHITE_TOWER_NOTCH_Y + 8.5;
   towerG.add(tSpire);
 
   // Cliffside Lost Library (NW cliff)
@@ -880,6 +1031,7 @@ export function buildObservatoryArchitecture(
   return {
     root,
     floorZones,
+    occluderMeshes,
     waterMeshes,
     exteriorRing,
     waterwheel,
@@ -905,18 +1057,24 @@ export function buildObservatoryArchitecture(
       const horizMat = undergroundBeamMesh.material as THREE.MeshBasicMaterial;
       const dotMat = poolGoldenDot.material as THREE.MeshBasicMaterial;
       const uwMat = poolUnderwaterGlow.material as THREE.MeshBasicMaterial;
+      const causticMat = poolCausticRing.material as THREE.MeshBasicMaterial;
+      const shimmerMat = poolSurfaceShimmer.material as THREE.MeshBasicMaterial;
 
-      const targetShaft = opts.holeShaftLit ? 0.58 : 0;
-      const targetChannel = opts.undergroundChannelActive ? 0.62 : 0;
-      const targetDot = opts.poolGoldenPointActive ? 0.92 : 0;
-      const targetUw = opts.poolGoldenPointActive ? 0.24 : 0;
+      const targetShaft = opts.holeShaftLit ? 0.68 : 0;
+      const targetChannel = opts.undergroundChannelActive ? 0.72 : 0;
+      const targetDot = opts.poolGoldenPointActive ? 0.96 : 0;
+      const targetUw = opts.poolGoldenPointActive ? 0.36 : 0;
+      const targetCaustic = opts.poolGoldenPointActive ? 0.72 : 0;
+      const targetShimmer = opts.poolGoldenPointActive ? 0.42 + Math.sin(elapsed * 2.2) * 0.06 : 0;
 
       shaftMat.opacity += (targetShaft - shaftMat.opacity) * Math.min(1, dt * 6);
       horizMat.opacity += (targetChannel - horizMat.opacity) * Math.min(1, dt * 5);
       dotMat.opacity += (targetDot - dotMat.opacity) * Math.min(1, dt * 4);
       uwMat.opacity += (targetUw - uwMat.opacity) * Math.min(1, dt * 4);
+      causticMat.opacity += (targetCaustic - causticMat.opacity) * Math.min(1, dt * 4);
+      shimmerMat.opacity += (targetShimmer - shimmerMat.opacity) * Math.min(1, dt * 4);
       poolGoldenLight.intensity +=
-        ((opts.poolGoldenPointActive ? 3.2 : 0) - poolGoldenLight.intensity) * Math.min(1, dt * 4);
+        ((opts.poolGoldenPointActive ? 4.2 : 0) - poolGoldenLight.intensity) * Math.min(1, dt * 4);
     },
   };
 }

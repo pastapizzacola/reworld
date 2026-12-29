@@ -56,7 +56,11 @@ export class WorldTreeView {
     this.activePointerId = null;
   };
 
-  private computeLayout(nodes: TimelineNode[], svgW: number, svgH: number): NodeCoord[] {
+  private computeLayout(nodes: TimelineNode[], svgW: number, svgH: number): {
+    coords: NodeCoord[];
+    viewW: number;
+    viewH: number;
+  } {
     const midY = svgH * 0.5;
     const coords = new Map<string, { x: number; y: number }>();
 
@@ -70,76 +74,110 @@ export class WorldTreeView {
       "n5-awakened",
       "c1-k-origin",
     ];
+    const spineSet = new Set(spineOrder);
     const spine = spineOrder
       .map((id) => nodes.find((n) => n.nodeId === id))
       .filter((n): n is TimelineNode => Boolean(n));
 
-    const hasBranches = nodes.some(
-      (n) =>
-        n.parentId === "c1-k-origin" ||
-        n.nodeId === "obs-courtyard" ||
-        n.nodeId.startsWith("obs-after-wall-"),
-    );
-    const spineSpan = hasBranches ? Math.min(620, svgW * 0.48) : Math.min(920, (spine.length - 1) * 180);
+    const hasBranches = nodes.some((n) => !spineSet.has(n.nodeId));
+    const spineSpan = hasBranches ? Math.min(520, svgW * 0.42) : Math.min(920, (spine.length - 1) * 180);
     const startX = hasBranches ? 64 : Math.max(120, (svgW - spineSpan) * 0.5);
 
     spine.forEach((n, i) => {
       const t = spine.length <= 1 ? 0 : i / (spine.length - 1);
       const x = spine.length === 1 ? svgW * 0.34 : startX + t * spineSpan;
-      const y = midY + Math.sin(i * 1.1) * 24;
+      const y = midY + Math.sin(i * 1.1) * 20;
       coords.set(n.nodeId, { x, y });
     });
 
-    // K-origin branch children fan vertically along organic curves
-    const kOrigin = coords.get("c1-k-origin") ?? { x: startX + spineSpan, y: midY };
-    const kSun = nodes.find((n) => n.nodeId === "c1-k-sun-rise");
-    const kEcho = nodes.find((n) => n.nodeId === "c1-k-echo-rise");
-    const kShade = nodes.find((n) => n.nodeId === "c1-k-shade-fall");
+    // Build real parent -> children adjacency list for all non-spine nodes (P1-05: ZERO disconnected edges!)
+    const childrenMap = new Map<string, TimelineNode[]>();
+    for (const n of nodes) {
+      if (spineSet.has(n.nodeId)) continue;
+      const pId =
+        n.parentId && nodes.some((p) => p.nodeId === n.parentId)
+          ? n.parentId
+          : spine[spine.length - 1]?.nodeId ?? nodes[0]?.nodeId;
+      if (!pId) continue;
+      const arr = childrenMap.get(pId) ?? [];
+      arr.push(n);
+      childrenMap.set(pId, arr);
+    }
 
-    if (kSun) coords.set(kSun.nodeId, { x: kOrigin.x + 128, y: midY - 102 });
-    if (kShade) coords.set(kShade.nodeId, { x: kOrigin.x + 138, y: midY });
-    if (kEcho) coords.set(kEcho.nodeId, { x: kOrigin.x + 128, y: midY + 102 });
+    // Measure subtree leaf count so sibling branches never overlap vertically
+    const leafCache = new Map<string, number>();
+    const countLeaves = (id: string, visited = new Set<string>()): number => {
+      if (visited.has(id)) return 1;
+      visited.add(id);
+      if (leafCache.has(id)) return leafCache.get(id)!;
+      const ch = childrenMap.get(id) ?? [];
+      const sum = ch.length === 0 ? 1 : ch.reduce((acc, c) => acc + countLeaves(c.nodeId, visited), 0);
+      leafCache.set(id, sum);
+      return sum;
+    };
 
-    // Continuation after 影止 (v0.4.0 compat)
-    const fNode = nodes.find((n) => n.nodeId === "c1-f-water-fall");
-    const s13Node = nodes.find((n) => n.nodeId === "c1-thirteenth");
-    if (fNode) coords.set(fNode.nodeId, { x: kOrigin.x + 258, y: midY - 14 });
-    if (s13Node) coords.set(s13Node.nodeId, { x: kOrigin.x + 368, y: midY + 6 });
+    const rowGap = 98;
+    const colGap = 152;
+    const layoutSubtree = (parentId: string, baseX: number, centerY: number, visited = new Set<string>()) => {
+      const ch = childrenMap.get(parentId) ?? [];
+      if (ch.length === 0) return;
+      const totalLeaves = ch.reduce((acc, c) => acc + countLeaves(c.nodeId), 0);
+      let cursorY = centerY - ((totalLeaves - 1) * rowGap) / 2;
+      for (const child of ch) {
+        if (visited.has(child.nodeId)) continue;
+        visited.add(child.nodeId);
+        const w = countLeaves(child.nodeId);
+        const cy = cursorY + ((w - 1) * rowGap) / 2;
+        const cx = baseX + colGap;
+        coords.set(child.nodeId, { x: cx, y: cy });
+        layoutSubtree(child.nodeId, cx, cy, visited);
+        cursorY += w * rowGap;
+      }
+    };
 
-    // v0.4.5-proto Observatory branch tree layout fanning cleanly rightwards from n5-awakened
-    const n5Pos = coords.get("n5-awakened") ?? { x: startX + spineSpan * 0.85, y: midY };
-    const obsCourtyard = nodes.find((n) => n.nodeId === "obs-courtyard");
-    if (obsCourtyard) coords.set(obsCourtyard.nodeId, { x: n5Pos.x + 125, y: midY });
-    const ctPos = coords.get("obs-courtyard") ?? { x: n5Pos.x + 125, y: midY };
-    const obsBefore = nodes.find((n) => n.nodeId === "obs-before-door");
-    if (obsBefore) coords.set(obsBefore.nodeId, { x: ctPos.x + 135, y: midY });
-    const befPos = coords.get("obs-before-door") ?? { x: ctPos.x + 135, y: midY };
-    const obsNorthTuned = nodes.find((n) => n.nodeId === "obs-north-tuned");
-    if (obsNorthTuned) coords.set(obsNorthTuned.nodeId, { x: befPos.x + 130, y: midY + 86 });
+    // Layout all branches hanging off any spine node (e.g. n5-awakened or c1-k-origin)
+    for (const s of spine) {
+      const p = coords.get(s.nodeId);
+      if (p && (childrenMap.get(s.nodeId)?.length ?? 0) > 0) {
+        layoutSubtree(s.nodeId, p.x, p.y);
+      }
+    }
 
-    const wallBranches = nodes.filter((n) => n.nodeId.startsWith("obs-after-wall-"));
-    wallBranches.forEach((wb, idx) => {
-      const parentPos = wb.parentId ? coords.get(wb.parentId) : undefined;
-      const base = parentPos ?? befPos;
-      const yOffset = wb.parentId === "obs-north-tuned" ? 18 : idx === 0 ? -78 : -18 * (idx + 1);
-      coords.set(wb.nodeId, { x: base.x + 140, y: base.y + yOffset });
-    });
-
-    // Any fallback nodes not yet assigned
+    // Any remaining unplaced nodes fallback safely
     nodes.forEach((n, idx) => {
       if (!coords.has(n.nodeId)) {
         const parentPos = n.parentId ? coords.get(n.parentId) : undefined;
         coords.set(n.nodeId, {
-          x: parentPos ? parentPos.x + 120 : 120 + idx * 120,
+          x: parentPos ? parentPos.x + colGap : 120 + idx * 120,
           y: parentPos ? parentPos.y + 42 : midY,
         });
       }
     });
 
-    return nodes.map((node) => {
-      const p = coords.get(node.nodeId)!;
-      return { node, x: p.x, y: p.y };
-    });
+    // Normalize vertical padding & compute dynamic viewBox so multi-branch trees never clip!
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let maxX = svgW;
+    for (const p of coords.values()) {
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+      if (p.x + 150 > maxX) maxX = p.x + 150;
+    }
+    const padY = 66;
+    const viewH = Math.max(svgH, maxY - minY + padY * 2);
+    const shiftY = minY < padY ? padY - minY : (viewH - (maxY - minY)) / 2 - minY;
+    for (const p of coords.values()) {
+      p.y += shiftY;
+    }
+
+    return {
+      coords: nodes.map((node) => {
+        const p = coords.get(node.nodeId)!;
+        return { node, x: p.x, y: p.y };
+      }),
+      viewW: Math.max(svgW, maxX),
+      viewH,
+    };
   }
 
   render(container: HTMLElement, state: GameState, cb: TimelineCallbacks): void {
@@ -161,9 +199,10 @@ export class WorldTreeView {
       }
     }
 
-    const svgW = 1280;
-    const svgH = 440;
-    const nodeCoords = this.computeLayout(state.nodes, svgW, svgH);
+    const layout = this.computeLayout(state.nodes, 1280, 440);
+    const svgW = layout.viewW;
+    const svgH = layout.viewH;
+    const nodeCoords = layout.coords;
     const coordMap = new Map(nodeCoords.map((c) => [c.node.nodeId, c]));
 
     // Build smooth cubic Bezier edges for every parent -> child link
@@ -173,10 +212,11 @@ export class WorldTreeView {
         const parent = coordMap.get(c.node.parentId);
         if (!parent) return "";
         const dx = c.x - parent.x;
+        const flatBump = Math.abs(c.y - parent.y) < 1 ? 1.5 : 0;
         const cx1 = parent.x + dx * 0.48;
-        const cy1 = parent.y;
+        const cy1 = parent.y - flatBump;
         const cx2 = parent.x + dx * 0.52;
-        const cy2 = c.y;
+        const cy2 = c.y + flatBump;
         const d = `M ${parent.x.toFixed(1)} ${parent.y.toFixed(1)} C ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${cx2.toFixed(1)} ${cy2.toFixed(1)}, ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
         return `
           <path class="wt-branch-aura" d="${d}" filter="url(#silverGlow)" />
@@ -292,7 +332,7 @@ export class WorldTreeView {
         <div class="wt-viewport" id="wt-viewport">
           <svg class="wt-svg" id="wt-svg" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="xMidYMid meet">
             <defs>
-              <filter id="silverGlow" x="-30%" y="-30%" width="160%" height="160%">
+              <filter id="silverGlow" filterUnits="userSpaceOnUse" x="-40" y="-40" width="${svgW + 80}" height="${svgH + 80}">
                 <feGaussianBlur stdDeviation="4" result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />

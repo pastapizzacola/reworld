@@ -18,49 +18,47 @@ export const OBS = {
   PROM_OUTER_R: 9.8,
   PIT_FLOOR_Y: -3.6,
 
-  // South Entrance Terrace (+2m)
+  // South Entrance Terrace (+2m) — stepped south for unobstructed 16:9 first-view panorama (P2-01)
   TERRACE_Y: 2.0,
-  TERRACE_Z_SOUTH: -28.2,
-  TERRACE_Z_NORTH: -33.2,
-  TERRACE_HALF_W: 3.8,
+  TERRACE_Z_SOUTH: -24.2,
+  TERRACE_Z_NORTH: -29.8,
+  TERRACE_HALF_W: 4.2,
 
-  // East Optics Lab (+4m floor, +8m loft, +12m roof; 10m wide × 12m deep × 8m clear)
+  // East Optics Lab (+4m floor, +8m loft, +12m roof; 10m wide × 13m deep × 8m clear)
   OPT_MIN_X: -14.8,
   OPT_MAX_X: -4.8,
-  OPT_MIN_Z: -52.0,
-  OPT_MAX_Z: -40.0,
+  OPT_MIN_Z: -52.5,
+  OPT_MAX_Z: -39.5,
   OPT_FLOOR_Y: 4.0,
   OPT_LOFT_Y: 8.0,
   OPT_ROOF_Y: 12.0,
 
-  // Optics Lab doors
+  // Optics Lab doors (P0-03: West Main Door separated cleanly from Projection Wall!)
   WEST_DOOR_X: -14.8,
-  WEST_DOOR_Z: -46.0,
+  WEST_DOOR_Z: -49.0,
   NORTH_DOOR_X: -10.8,
-  NORTH_DOOR_Z: -52.0,
+  NORTH_DOOR_Z: -52.5,
 
   // Optics Lab windows (East wall x = -4.8)
   WIN1_Z: -43.2, // First window (main daylight -> blinds -> Main Mirror)
-  WIN2_Z: -48.6, // Second window (hidden guide mirror behind stone wall)
+  WIN2_Z: -48.2, // Second window (hidden guide mirror behind stone wall)
   WIN_Y_MIN: 5.4,
   WIN_Y_MAX: 8.4,
 
-  // Optics Lab key mechanisms (all derived inside x:-14.8..-4.8, z:-52..-40, y:4..12)
-  MAIN_MIRROR: { x: -7.6, y: 5.45, z: -44.6 },
-  SMALL_MIRROR: { x: -5.35, y: 6.75, z: -48.6 },
+  // Optics Lab key mechanisms (all derived inside x:-14.8..-4.8, z:-52.5..-39.5, y:4..12)
+  MAIN_MIRROR: { x: -7.6, y: 5.45, z: -45.2 },
+  SMALL_MIRROR: { x: -5.25, y: 6.75, z: -48.2 },
   CHAIR_RAIL_X: -10.8,
-  CHAIR_RAIL_Z0: -42.6, // chairPos = 0
-  CHAIR_RAIL_Z1: -48.8, // chairPos = 1
-  PROJECTOR: { x: -10.8, y: 5.15, z: -46.4 },
-  SEALED_WALL_X: -14.1, // Projection surface face when stone wall deployed? Wait: wall slides over Win2 on East side!
-  // Let's keep the dark carved projection surface on the WEST interior face (x = -14.3, facing East toward Main Mirror!)
-  // Wait: Stone Wall slides horizontally along North-East side to seal Window 2 (x = -5.6) while unfolding/exposing
-  // the dark matte projection panel right across Window 2's west face! So let's keep exact geometry crystal clear:
-  PROJ_WALL_X: -13.95, // West side of optics lab interior (north of West Door, z: -49.5..-44.8) — faces East (+X)!
-  SLIDING_WALL_X: -6.15, // Massive stone slab sliding along East side between North Alcove (z:-54..-49.5) and Window 2 (z:-50.6..-46.4)
-  ALCOVE_CENTER: { x: -11.4, y: 4.0, z: -51.15 },
-  TABLE_POS: { x: -9.0, y: 4.0, z: -41.4 },
-  MURAL_POS: { x: -14.55, y: 6.3, z: -42.2 }, // Facing East (+X) near SW wall (clear of West Door z:-46)
+  CHAIR_RAIL_Z0: -42.0, // chairPos = 0
+  CHAIR_RAIL_Z1: -47.6, // chairPos = 1
+  PROJECTOR: { x: -11.45, y: 5.15, z: -46.0 },
+  SEALED_WALL_X: -14.42,
+  PROJ_WALL_X: -14.42, // Flush on solid West Wall (z: -46.85..-43.55), completely clear of West Door (-49.0)!
+  PROJ_WALL_Z: -45.2,
+  SLIDING_WALL_X: -5.95, // Massive stone slab sliding along East side between North recess and Window 2
+  ALCOVE_CENTER: { x: -10.8, y: 4.0, z: -51.6 }, // Directly under +8m top loft landing (3.7m clear headroom!)
+  TABLE_POS: { x: -8.8, y: 4.0, z: -40.7 },
+  MURAL_POS: { x: -14.5, y: 6.2, z: -41.5 }, // Facing East (+X) beside Projection Panel (z: -43.3..-39.7)
   HOLE_POS: { x: -8.6, y: 4.0, z: -46.0 }, // Floor Observation Hole directly above vertical light shaft
 
   // West Sunken Pool (-3m platform/water, -7m wheel, -12m floor & mirror array)
@@ -83,7 +81,8 @@ export const OBS = {
   ECHO_HIGH_Y: 8.0,
 
   // Distant Landmarks (visible from +2m terrace and White Tower chair sightline!)
-  WHITE_TOWER: { x: -30.0, y: 0, z: -122.0 },
+  WHITE_TOWER: { x: -34.0, y: 0, z: -120.0 },
+  WHITE_TOWER_NOTCH_Y: 42.0,
   CLIFF_LIBRARY: { x: -74.0, y: 12, z: -102.0 },
   BROKEN_BRIDGE: { x: -52.0, y: 0, z: -86.0 },
 } as const;

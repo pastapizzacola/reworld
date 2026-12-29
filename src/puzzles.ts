@@ -1,4 +1,5 @@
 import { getChapter1Hint } from "./chapter1";
+import { isCompoundC01Formed } from "./observatory/state";
 import { glyphByIndex, glyphIndex, type GlyphId } from "./glyphs";
 import {
   addTimelineNode,
@@ -717,12 +718,115 @@ export function getHintForState(
             : "在銀樹星儀（E）中，將外環轉至「今（now，索引 2）」、中環轉至「光（sol，索引 0）」、內環轉至「啟（open，索引 4）」，再啟動中央鎖栓。",
     };
   }
-  const c1Hint = getChapter1Hint(state, tier);
-  if (c1Hint) return c1Hint;
+  if (!state.world.e0SideDoorOpen) {
+    return {
+      milestoneId: "obs-e0",
+      milestoneTitle: "銀樹聖壇・西牆接縫",
+      tier,
+      text:
+        tier === 1
+          ? "銀樹已重明。留意聖壇西側石牆上那道細長而透光的接縫。"
+          : tier === 2
+            ? "以銀光視界（F）觀察聖壇西牆接縫，或走近確認接縫後的通道。"
+            : "走向聖壇西側石牆接縫按 E 推開續篇側門，沿暗廊前往觀測庭。",
+    };
+  }
+  // P0-05: Contextual 3-tier observation hints for v0.4.5-proto Observatory (NEVER v0.4.0 puzzles!)
+  return getObservatoryHint(state, tier);
+}
+
+function getObservatoryHint(state: GameState, tier: 1 | 2 | 3): HintResult {
+  const room = state.world.roomId;
+  const obs = state.world.observatory;
+
+  if (room === "sunken") {
+    return {
+      milestoneId: "obs-sunken",
+      milestoneTitle: "西側沉沒水池",
+      tier,
+      text:
+        tier === 1
+          ? "此處為沉沒水池，可沿環形平台俯瞰水下的青銅水車與池底鏡陣。"
+          : tier === 2
+            ? "目前可觀察池底鏡陣是否有自東側地底傳來的光束反應。"
+            : "若池底尚無金光，可返回東側光學實驗室，觀察東牆兩扇窗與地板觀測孔的光路關係。",
+    };
+  }
+  if (room === "echo") {
+    return {
+      milestoneId: "obs-echo",
+      milestoneTitle: "北側回音長廊",
+      tier,
+      text:
+        tier === 1
+          ? "沿北側長廊的石坡向上，可通往高架走廊與青銅共鳴管。"
+          : tier === 2
+            ? "高架走廊東端連通光學實驗室北側上層的維修門。"
+            : "沿高架走廊走至北側門前按 E 撥開門閂，即可不經西側正門直接進入光學實驗室上層。",
+    };
+  }
+  if (room === "optics") {
+    if (!obs.doorSequenceTriggered) {
+      return {
+        milestoneId: "obs-optics-a",
+        milestoneTitle: "光學實驗室・雙窗未封",
+        tier,
+        text:
+          tier === 1
+            ? "留意東牆兩扇窗透入的光線、北窗內的小型導光鏡，以及連著鐵鏈的西側正門。"
+            : tier === 2
+              ? "西側正門上方接有配重與石牆機關；推開正門之前，可先調整東側北窗內小鏡的朝向。"
+              : "走近東側北窗內的小型導光鏡按 E 拖曳調整角度，完成後再前往西側正門推門觀察機關展開。",
+      };
+    }
+    if (!isCompoundC01Formed(obs)) {
+      return {
+        milestoneId: "obs-optics-b",
+        milestoneTitle: "光學實驗室・光影投影",
+        tier,
+        text:
+          tier === 1
+            ? "找一處能同時看清窗光、青銅大鏡、觀測椅與西牆石框的地方，並對照一旁壁畫下方的署名。"
+            : tier === 2
+              ? "拉動百葉窗調整光束對比，推拉軌道上的鏤空觀測椅，並在投影架放入從書桌拾取的刻片。"
+              : "抓住大鏡拖曳讓光穿過觀測椅與投影架落在西牆石框內；可旋轉或翻轉刻片，使兩道投影字形對照壁畫署名。",
+      };
+    }
+    if (obs.wallOutcome !== "tuned") {
+      return {
+        milestoneId: "obs-optics-c",
+        milestoneTitle: "光學實驗室・封窗之後",
+        tier,
+        text:
+          tier === 1
+            ? "留意北側夾層露出的青銅接頭、地板上的兩處日曬痕跡，以及通往觀測孔的窄槽。"
+            : tier === 2
+              ? "東側北窗已被石牆封住；若想在封窗前觀察並調整窗內裝置，可思索如何回到推門之前。"
+              : "按 T 開啟世界樹回到推門前的時刻，試著改從北側回音長廊的高架走廊進入實驗室上層。",
+      };
+    }
+    return {
+      milestoneId: "obs-optics-done",
+      milestoneTitle: "光學實驗室・地下光路",
+      tier,
+      text:
+        tier === 1
+          ? "光束已沿地板窄槽引入地下光井，可留意地板中央的圓形觀測孔。"
+          : tier === 2
+            ? "掀開地板蓋板可俯看井下斜鏡，桌上拾取的手持鏡也能置於孔邊；亦可前往西側水池確認遠端反應。"
+            : "靠近地板觀測孔按 E 拖曳掀開蓋板查看井下金光，並下樓前往西側水池環形平台俯瞰池底鏡陣。",
+    };
+  }
+  void getChapter1Hint;
   return {
-    milestoneId: "done",
-    milestoneTitle: "銀枝重明",
+    milestoneId: "obs-courtyard",
+    milestoneTitle: "中央觀測庭",
     tier,
-    text: "主線已經完成。你可以繼續在遺跡中自由漫遊，或在世界樹（T）回顧每個歷史節點。",
+    text:
+      tier === 1
+        ? "留意中庭中央的青銅天文儀，以及東、西、北三側通往不同高度的石梯與長廊。"
+        : tier === 2
+          ? "東側石梯通往高處的光學實驗室正門；北側長廊斜坡則通往實驗室上層。"
+          : "走上東側石梯推開西側正門進入光學實驗室，或沿北側長廊斜坡前往高架走廊與門閂。",
   };
 }

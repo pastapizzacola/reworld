@@ -1656,48 +1656,63 @@ textarea {
 }
 
 /* =========================================================================
- * v0.4.5-proto Observatory direct-grab HUD & held-item chip
+ * v0.4.5-proto Observatory direct-grab HUD, held-item viewer & touch targets (P1-03, P1-04, P2-02)
  * ========================================================================= */
 .obs-grab-bar {
   position: fixed;
-  left: 50%;
-  bottom: max(18px, env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
+  left: max(14px, env(safe-area-inset-left, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: rgba(8, 15, 27, 0.72);
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(8, 15, 27, 0.78);
   border: 1px solid rgba(220, 235, 255, 0.24);
   backdrop-filter: blur(8px);
   z-index: 42;
   pointer-events: auto;
-  max-width: min(92vw, 680px);
+  max-width: min(92vw, 620px);
 }
 .obs-grab-hint {
   font-size: 12px;
   letter-spacing: 0.04em;
   color: rgba(232, 237, 242, 0.88);
-  text-align: center;
+  text-align: left;
 }
 .obs-grab-btns {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
+  align-items: center;
   gap: 6px;
+}
+.obs-grab-btns button {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 8px 14px;
+  touch-action: manipulation;
+}
+.obs-slide-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 8px !important;
+  cursor: grab;
 }
 .obs-held-chip {
   position: fixed;
   right: max(14px, env(safe-area-inset-right, 0px));
-  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 6px 10px;
   border-radius: 999px;
-  background: rgba(10, 20, 34, 0.74);
+  background: rgba(10, 20, 34, 0.78);
   border: 1px solid rgba(220, 193, 138, 0.42);
   color: #f3e8d0;
   font-size: 12px;
@@ -1705,13 +1720,71 @@ textarea {
   pointer-events: auto;
 }
 .obs-held-chip .chip-btn {
-  padding: 3px 8px;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 3px 9px;
+  font-size: 12px;
   border-radius: 999px;
   border: 1px solid rgba(220, 235, 255, 0.35);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   color: #e8edf2;
   cursor: pointer;
+  touch-action: manipulation;
+}
+.obs-held-chip .chip-btn.is-active {
+  border-color: var(--gold);
+  background: rgba(220, 193, 138, 0.22);
+  color: #fff4d6;
+}
+.obs-inhand-card {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(68px, calc(env(safe-area-inset-bottom, 0px) + 62px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(12, 22, 36, 0.84);
+  border: 1px solid rgba(220, 193, 138, 0.5);
+  backdrop-filter: blur(8px);
+  z-index: 44;
+  pointer-events: auto;
+}
+.obs-inhand-glass {
+  width: 124px;
+  height: 124px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba(206, 230, 238, 0.22);
+  border: 2px solid rgba(180, 148, 92, 0.78);
+}
+.obs-inhand-rubbing {
+  width: 210px;
+  height: 128px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(212, 202, 180, 0.92);
+  border: 2px solid rgba(122, 108, 84, 0.75);
+}
+.obs-inhand-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.obs-inhand-actions button {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 12px;
 }
 .touch-utils .touch-util {
   min-width: 44px;

@@ -380,15 +380,15 @@ export function createNewGameState(now = Date.now()): GameState {
 }
 
 export function detectRoomId(x: number, z: number): RoomId {
-  // v0.4.5-proto Observatory zone (south of z = -26.5, strictly separated from Rooms 1–4)
-  if (z <= -26.5) {
-    if (z >= -32.2 && x >= -32.0 && x <= -10.0) return "corridor";
+  // v0.4.5-proto Observatory zone (north of z = -23.8, strictly separated from Rooms 1–4)
+  if (z <= -23.8) {
+    if (z >= -32.2 && x >= -33.0 && x <= -22.0) return "corridor";
     if (z <= -54.0) return "echo";
     if (x >= -17.2) return "optics";
     if (x <= -36.5) return "sunken";
     return "courtyard";
   }
-  if (x < -10.2 && z <= -17.0 && z >= -26.5) return "corridor";
+  if (x < -10.2 && z <= -17.0 && z >= -23.8) return "corridor";
   if (z >= 2.0) return "forecourt";
   if (z <= -12.0) {
     if (x < -24.0) {
@@ -417,11 +417,11 @@ export function getSafeSpawnForRoom(roomId: RoomId): {
     case "sanctum":
       return { x: 0, y: 0, z: -14.2, yaw: 0 };
     case "corridor":
-      return { x: -28.0, y: 2.0, z: -31.8, yaw: 0 };
+      return { x: -28.0, y: 2.0, z: -27.2, yaw: 0 };
     case "courtyard":
-      return { x: -28.0, y: 2.0, z: -32.6, yaw: 0 };
+      return { x: -28.0, y: 0.0, z: -37.2, yaw: 0 };
     case "optics":
-      return { x: -14.4, y: 4.0, z: -46.0, yaw: -Math.PI / 2 };
+      return { x: -13.2, y: 4.0, z: -49.0, yaw: -Math.PI / 2 };
     case "sunken":
       return { x: -37.2, y: -3.0, z: -46.0, yaw: Math.PI / 2 };
     case "echo":

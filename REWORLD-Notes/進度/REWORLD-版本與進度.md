@@ -36,4 +36,8 @@
 - 完整實作《光與影的觀測庭》原型核心（保留原篇 `n0～n5` 與嚴格 E0 守門），獨立存檔鍵 `reworld.v045.save` / `reworld.v045.notes` / `reworld.v045.quicktest` / `reworld.v045.quicktest.notes`。
 - 自動化證據：`evidence/v0.4.5-proto/unit.txt`（16/16）、`build.txt`、16 張實機截圖、`release-check.txt`；單檔 `_release/REWORLD-v0.4.5-proto.html` 與 `_release/v045.html`（1,184 KB，SHA-256 相同）。
 
+### 2026-12-30 · v0.4.5-proto-fix
+- 自 `v0.4.5-proto`（`2c8279c`）另開本地分支 `v0.4.5-proto-fix`，保留原版 `_release/REWORLD-v0.4.5-proto.html`（SHA-256 `9646569f2370ed897d8ba440e97310cf71d777015fe0b7d4acad6d66be73e005`）不動，完成 17 項試玩問題修正（`P0-00`～`P0-08`、`P1-01`～`P1-06`、`P2-01`～`P2-02`）。
+- 自動化證據：`tsc --noEmit`（0 錯）、單元測試 21/21、`vite build`、`evidence/v0.4.5-proto-fix/` 實景截圖與離線 `file://` 檢查（0 錯、0 外連、0 禁打包外洩、存檔隔離通過）；另存獨立修正版單檔 `_release/REWORLD-v0.4.5-proto-fix.html` 與 `_release/v045-fix.html`（1,204 KB，SHA-256 `63080c23d14ec4259eae8088063f3aea5b434de29aedd211c20f57833757ddf3`）。
+
 開發者每次交付在下方追加日期、版本、變動與證據。保留舊紀錄。

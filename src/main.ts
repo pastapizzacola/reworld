@@ -49,23 +49,29 @@ import {
   QUICKTEST_NOTES_KEY,
   saveNotesStore,
 } from "./notesStore";
+import { getBranchGlyph, renderCompoundSVG } from "./branchScript";
 import { buildObservatoryArchitecture } from "./observatory/architecture";
 import { OBS } from "./observatory/coords";
 import {
   applyObservatoryDrag,
+  beginObservatoryGrab,
+  endObservatoryGrab,
   finalizeWallSequence,
   flipSlide,
   GRAB_HINTS,
   insertSlideIntoProjector,
+  isObservatoryInteractableAllowed,
   pickupSlide,
   pickupTool,
   placeHeldTool,
   rotateSlide,
   slideIdFromInteractable,
   triggerIrreversibleDoorSequence,
+  type GrabDragSession,
 } from "./observatory/interaction";
 import {
   buildObservatoryMechanisms,
+  getTowerSightlineAngles,
   type ObservatoryInteractable,
   type ObservatoryInteractId,
 } from "./observatory/mechanisms";
@@ -158,6 +164,12 @@ let silverBlend = 0;
 let hovered: InteractableDef | null = null;
 let hoveredObs: ObservatoryInteractable | null = null;
 let grabbingObsId: ObservatoryInteractId | null = null;
+let grabSession: GrabDragSession | null = null;
+let grabCamSavedPose: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
+let grabCamViewSide: "south" | "north" = "south";
+let periscopeViewActive = false;
+let inspectingHeld: { kind: "slide"; id: SlideId } | { kind: "rubbing" } | null = null;
+let mountedGrabId: ObservatoryInteractId | null = null;
 let grabDragPointerId: number | null = null;
 let grabDragLastX = 0;
 let grabDragLastY = 0;
@@ -235,7 +247,7 @@ function showToast(msg: string, duration = 3.2): void {
 const player = new PlayerController(
   stage,
   canvas,
-  () => mode === "explore" && !grabbingObsId && !state.world.observatory.seatedInChair,
+  () => mode === "explore" && !grabbingObsId && !periscopeViewActive && !state.world.observatory.seatedInChair,
   () => state.settings.sensitivity,
   () => playFootstep(),
   () => {
@@ -244,6 +256,8 @@ const player = new PlayerController(
       if (mode === "explore") renderHUD();
     }
   },
+  // P1-02: Allow free camera look even while seated in Observation Chair!
+  () => mode === "explore" && !grabbingObsId && !periscopeViewActive,
 );
 
 setAudioSettings(state.settings.volume, state.settings.muted);
@@ -254,7 +268,8 @@ const touchCtrl = new TouchController({
     mode === "explore" &&
     isTouchUIActive() &&
     !grabbingObsId &&
-    !state.world.observatory.seatedInChair,
+    !periscopeViewActive,
+  canMove: () => !state.world.observatory.seatedInChair,
   getSensitivity: () => state.settings.sensitivity,
   onMove: (forward, strafe, sprint) => {
     player.setVirtualMove(forward, strafe, sprint);
@@ -314,7 +329,9 @@ function setMode(next: GameMode): void {
   player.clearInputs();
   touchCtrl.detach();
   mountedHudTouch = null;
+  mountedGrabId = null;
   if (next !== "explore") {
+    periscopeViewActive = false;
     player.releasePointerLock();
   }
   if (next === "menu") {
@@ -629,14 +646,17 @@ window.addEventListener("keydown", (e) => {
 
   if (e.code === "Escape") {
     e.preventDefault();
-    if (grabbingObsId) {
-      grabbingObsId = null;
-      grabDragActive = false;
-      persist();
+    if (periscopeViewActive) {
+      periscopeViewActive = false;
       renderHUD();
+    } else if (inspectingHeld) {
+      inspectingHeld = null;
+      renderHUD();
+    } else if (grabbingObsId) {
+      exitGrab();
     } else if (state.world.observatory.seatedInChair) {
       state.world.observatory.seatedInChair = false;
-      pose.x = OBS.CHAIR_RAIL_X + 0.8;
+      pose.x = OBS.CHAIR_RAIL_X + 0.85;
       pose.y = OBS.OPT_FLOOR_Y + 1.65;
       renderHUD();
     } else if (mode === "inspect") exitInspect();
@@ -679,6 +699,17 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.code === "KeyE" && mode === "explore") {
+    if (periscopeViewActive) {
+      e.preventDefault();
+      periscopeViewActive = false;
+      renderHUD();
+      return;
+    }
+    if (grabbingObsId) {
+      e.preventDefault();
+      exitGrab();
+      return;
+    }
     if (hoveredObs) {
       e.preventDefault();
       interactObservatory(hoveredObs);
@@ -703,6 +734,69 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+function enterGrab(id: ObservatoryInteractId): void {
+  if (!isObservatoryInteractableAllowed(id, state)) return;
+  const session = beginObservatoryGrab(id, state, {
+    playerX: pose.x,
+    onSyncPose: syncStateFromPose,
+    onCaptureThumb: () => env.captureThumbnail(),
+  });
+  if (!session) return;
+  grabbingObsId = id;
+  grabSession = session;
+  grabDragActive = false;
+  grabDragPointerId = null;
+  inspectingHeld = null;
+  if (
+    id === "obs-main-mirror" ||
+    id === "obs-small-mirror" ||
+    id === "obs-chair" ||
+    id === "obs-projector"
+  ) {
+    grabCamSavedPose = { ...pose };
+    grabCamViewSide = "south";
+  } else {
+    grabCamSavedPose = null;
+  }
+  player.releasePointerLock();
+  renderHUD();
+}
+
+function exitGrab(): void {
+  if (!grabbingObsId) return;
+  const prevSession = grabSession;
+  grabbingObsId = null;
+  grabSession = null;
+  grabDragActive = false;
+  grabDragPointerId = null;
+  if (grabCamSavedPose) {
+    pose.x = grabCamSavedPose.x;
+    pose.y = grabCamSavedPose.y;
+    pose.z = grabCamSavedPose.z;
+    pose.yaw = grabCamSavedPose.yaw;
+    pose.pitch = grabCamSavedPose.pitch;
+    grabCamSavedPose = null;
+  }
+  endObservatoryGrab(prevSession, state, {
+    onSyncPose: syncStateFromPose,
+    onCaptureThumb: () => env.captureThumbnail(),
+  });
+  persist();
+  renderHUD();
+}
+
+// Clear stuck drag pointers on window blur or tab switch (P2-02)
+window.addEventListener("blur", () => {
+  grabDragActive = false;
+  grabDragPointerId = null;
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    grabDragActive = false;
+    grabDragPointerId = null;
+  }
+});
+
 const obsDragHooks = {
   onBronzeDetent: (p = 0) => playBronzeDetent(p),
   onChairSlide: () => playChairSlide(),
@@ -717,16 +811,21 @@ const obsDragHooks = {
   },
   onCaptureThumb: () => env.captureThumbnail(),
   onToast: (msg: string, dur = 3.2) => showToast(msg, dur),
+  onSyncPose: () => syncStateFromPose(),
+  onCancelGrab: (id: ObservatoryInteractId) => {
+    if (grabbingObsId === id) exitGrab();
+  },
 };
 
 function interactObservatory(target: ObservatoryInteractable): void {
   unlockAudio();
+  if (!isObservatoryInteractableAllowed(target.id, state)) return;
   const obs = state.world.observatory;
   const sid = slideIdFromInteractable(target.id);
   if (sid) {
     pickupSlide(state, sid);
     playGlassSlot();
-    showToast("已收起刻片（靠近投影架按 E 插入）");
+    showToast("已收起刻片（點擊右下刻片圖示可舉起檢視或翻轉）");
     persist();
     renderHUD();
     return;
@@ -734,12 +833,18 @@ function interactObservatory(target: ObservatoryInteractable): void {
   if (target.id === "obs-rubbing") {
     obs.rubbingTaken = true;
     playGlassSlot();
-    showToast("已收起臨摹拓本");
+    showToast("已收起臨摹拓本（點擊右下「拓本」可隨時展開對照）");
     persist();
     renderHUD();
     return;
   }
   if (target.id === "obs-hand-mirror") {
+    if (obs.handMirrorLocation === "periscope" && obs.holeLidOpen > 0.45) {
+      periscopeViewActive = !periscopeViewActive;
+      playGlassSlot();
+      renderHUD();
+      return;
+    }
     pickupTool(state, "handMirror");
     playGlassSlot();
     showToast("已拿起手持鏡");
@@ -775,14 +880,10 @@ function interactObservatory(target: ObservatoryInteractable): void {
   }
   // Direct grab mode for continuous physical mechanisms!
   if (grabbingObsId === target.id) {
-    grabbingObsId = null;
-    persist();
-    renderHUD();
+    exitGrab();
     return;
   }
-  grabbingObsId = target.id;
-  player.releasePointerLock();
-  renderHUD();
+  enterGrab(target.id);
 }
 
 // Clicking canvas in explore mode: interact if hovering close OR request Pointer Lock (desktop mouse only)
@@ -838,7 +939,7 @@ window.addEventListener("pointermove", (e) => {
     const dy = e.clientY - grabDragLastY;
     grabDragLastX = e.clientX;
     grabDragLastY = e.clientY;
-    applyObservatoryDrag(grabbingObsId, dx, dy, state, obsDragHooks);
+    applyObservatoryDrag(grabbingObsId, dx, dy, state, obsDragHooks, grabSession);
     return;
   }
   if (!inspectDragActive || mode !== "inspect" || !inspected) return;
@@ -881,6 +982,19 @@ canvas.addEventListener(
 // ---------------------------------------------------------------------------
 // UI Rendering
 // ---------------------------------------------------------------------------
+function renderSlideGlyphSvg(
+  glyphId: string,
+  rotation: number,
+  flipped: boolean,
+  size = 22,
+  color = "#e8edf2",
+): string {
+  const g = getBranchGlyph(glyphId);
+  const path = g ? g.path : "";
+  const xf = `scaleX(${flipped ? -1 : 1}) rotate(${rotation * 90}deg)`;
+  return `<svg viewBox="0 0 40 40" width="${size}" height="${size}" style="display:block;transform:${xf}" aria-hidden="true"><path d="${path}" fill="none" stroke="${color}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
 function renderHUD(): void {
   const touchOn = isTouchUIActive();
   const rewound = isRewound(state);
@@ -896,8 +1010,12 @@ function renderHUD(): void {
   const pocketSlides = OBSERVATORY_SLIDE_IDS.filter((sid) => obs.slides[sid].location === "pocket");
 
   let grabActionsHtml = "";
-  if (grabbingObsId) {
-    if (grabbingObsId === "obs-chair") {
+  if (periscopeViewActive) {
+    grabActionsHtml += `<button class="btn-primary" data-obs-act="exit-periscope">離開潛望鏡</button>`;
+  } else if (grabbingObsId) {
+    if (grabbingObsId === "obs-main-mirror") {
+      grabActionsHtml += `<button class="btn-ghost" data-obs-act="flip-cam">${grabCamViewSide === "south" ? "換北側視角" : "換南側視角"}</button>`;
+    } else if (grabbingObsId === "obs-chair") {
       grabActionsHtml += `<button class="btn-ghost" data-obs-act="sit-toggle">${obs.seatedInChair ? "起身" : "坐下觀察"}</button>`;
     } else if (grabbingObsId === "obs-blinds") {
       grabActionsHtml += `<button class="btn-ghost" data-obs-act="blinds-latch">${obs.blindsLatched ? "鬆開繩扣" : "扣住繩扣"}</button>`;
@@ -908,41 +1026,100 @@ function renderHUD(): void {
         grabActionsHtml += `<button class="btn-ghost" data-obs-act="slide-eject">拔出</button>`;
       }
       for (const ps of pocketSlides) {
-        grabActionsHtml += `<button class="btn-ghost" data-obs-insert="${ps}">插入刻片（${ps === "print" ? "六" : ps === "sun" ? "一" : ps === "water" ? "四" : ps === "gate" ? "五" : "八"}）</button>`;
+        const st = obs.slides[ps];
+        grabActionsHtml += `<button class="btn-ghost obs-slide-btn" data-obs-insert="${ps}" title="點選或拖曳至投影架插入">${renderSlideGlyphSvg(st.glyphId, st.rotation, st.flipped, 26, "#f5e8c8")}</button>`;
       }
-    } else if (grabbingObsId === "obs-hole-lid" && obs.heldTool === "handMirror") {
-      grabActionsHtml += `<button class="btn-ghost" data-obs-act="insert-periscope">插入手持鏡</button>`;
+    } else if (grabbingObsId === "obs-hole-lid") {
+      if (obs.heldTool === "handMirror") {
+        grabActionsHtml += `<button class="btn-ghost" data-obs-act="insert-periscope">插入手持鏡</button>`;
+      }
+      if (obs.handMirrorLocation === "periscope" && obs.holeLidOpen > 0.45) {
+        grabActionsHtml += `<button class="btn-ghost" data-obs-act="view-periscope">透過潛望鏡查看</button>`;
+      }
     }
     grabActionsHtml += `<button class="btn-primary" data-obs-act="release">放手</button>`;
   } else if (obs.seatedInChair) {
     grabActionsHtml += `<button class="btn-primary" data-obs-act="sit-toggle">起身</button>`;
   }
 
+  // P1-04: Interactive held-item chips with REAL Branch Script glyph SVGs & clickable rubbing!
+  const slideChipsHtml = pocketSlides
+    .map((sid) => {
+      const st = obs.slides[sid];
+      const active = inspectingHeld?.kind === "slide" && inspectingHeld.id === sid;
+      return `<button class="chip-btn ${active ? "is-active" : ""}" data-inspect-slide="${sid}" aria-label="舉起刻片檢視">${renderSlideGlyphSvg(st.glyphId, st.rotation, st.flipped, 18, "#f3e8d0")}</button>`;
+    })
+    .join("");
   const heldChipHtml =
     obs.heldTool || pocketSlides.length || obs.rubbingTaken
       ? `<div class="obs-held-chip">
           ${obs.heldTool ? `<span>手持：${obs.heldTool === "handMirror" ? "手持鏡" : "導光接頭"}</span><button class="chip-btn" data-obs-act="place-tool">放置</button>` : ""}
           ${obs.heldTool === "coupler" ? `<button class="chip-btn" data-obs-act="rot-coupler">轉</button>` : ""}
-          ${pocketSlides.length ? `<span>刻片×${pocketSlides.length}</span>` : ""}
-          ${obs.rubbingTaken ? `<span>拓本</span>` : ""}
+          ${slideChipsHtml}
+          ${obs.rubbingTaken ? `<button class="chip-btn ${inspectingHeld?.kind === "rubbing" ? "is-active" : ""}" data-obs-act="toggle-rubbing">拓本</button>` : ""}
         </div>`
       : "";
 
+  // P1-04: Non-blocking in-hand glass slide / rubbing comparison viewer (works in ANY room!)
+  let inHandHtml = "";
+  if (inspectingHeld?.kind === "slide") {
+    const st = obs.slides[inspectingHeld.id];
+    if (st.location === "pocket") {
+      const nearProj =
+        Math.hypot(pose.x - OBS.PROJECTOR.x, pose.z - OBS.PROJECTOR.z) < 3.4 &&
+        Math.abs(pose.y - 1.65 - OBS.OPT_FLOOR_Y) < 1.5;
+      inHandHtml = `
+        <div class="obs-inhand-card" role="region" aria-label="舉起刻片檢視">
+          <div class="obs-inhand-glass">${renderSlideGlyphSvg(st.glyphId, st.rotation, st.flipped, 84, "#1c333d")}</div>
+          <div class="obs-inhand-actions">
+            <button class="btn-ghost" data-inhand="rot">旋轉 90°</button>
+            <button class="btn-ghost" data-inhand="flip">翻面</button>
+            ${nearProj ? `<button class="btn-primary" data-inhand="insert">插入投影架</button>` : ""}
+            <button class="btn-ghost" data-inhand="close">收起</button>
+          </div>
+        </div>
+      `;
+    } else {
+      inspectingHeld = null;
+    }
+  } else if (inspectingHeld?.kind === "rubbing" && obs.rubbingTaken) {
+    inHandHtml = `
+      <div class="obs-inhand-card" role="region" aria-label="臨摹拓本對照">
+        <div class="obs-inhand-rubbing">${renderCompoundSVG(2, 6, { width: 176, color: "#4e493d", frameColor: "#5e5648" })}</div>
+        <div class="obs-inhand-actions">
+          <button class="btn-ghost" data-inhand="close">收起拓本</button>
+        </div>
+      </div>
+    `;
+  }
+
   const grabBarHtml =
-    grabbingObsId || obs.seatedInChair
-      ? `<div class="obs-grab-bar">${grabHintText ? `<span class="obs-grab-hint">${grabHintText}</span>` : ""}<div class="obs-grab-btns">${grabActionsHtml}</div></div>`
+    periscopeViewActive || grabbingObsId || obs.seatedInChair
+      ? `<div class="obs-grab-bar">${grabHintText && !periscopeViewActive ? `<span class="obs-grab-hint">${grabHintText}</span>` : ""}<div class="obs-grab-btns">${grabActionsHtml}</div></div>`
       : "";
 
-  // Keep touch DOM mounted during active multi-touch drags so pointer capture never breaks!
-  const canPatchInPlace =
+  // P2-02: Patch slots in place while grabbing (or during active touch) so `.obs-grab-bar` is NEVER destroyed mid-tap!
+  const canPatchWhileGrabbing =
+    Boolean(grabbingObsId) &&
+    mountedGrabId === grabbingObsId &&
+    mountedHudTouch === touchOn &&
+    Boolean(uiRoot.querySelector(".obs-grab-bar")) &&
+    grabbingObsId !== "obs-projector" &&
+    grabbingObsId !== "obs-chair" &&
+    grabbingObsId !== "obs-blinds" &&
+    grabbingObsId !== "obs-hole-lid";
+
+  const canPatchTouchIdle =
     touchOn &&
     !grabbingObsId &&
+    !periscopeViewActive &&
     !obs.seatedInChair &&
     mountedHudTouch === true &&
+    mountedGrabId === null &&
     Boolean(uiRoot.querySelector("#touch-pad"));
 
   const promptHtml =
-    activePromptItem && !touchOn && !grabbingObsId && !obs.seatedInChair
+    activePromptItem && !touchOn && !grabbingObsId && !periscopeViewActive && !obs.seatedInChair
       ? `<div class="hud-prompt"><kbd>E</kbd>${activePromptItem.label}</div>`
       : "";
   const toastHtml =
@@ -965,24 +1142,51 @@ function renderHUD(): void {
     : "";
 
   const bindObsHudActions = () => {
-    uiRoot.querySelector("[data-obs-act='release']")?.addEventListener("click", () => {
-      grabbingObsId = null;
-      grabDragActive = false;
-      persist();
+    // P2-02: Bind release on pointerdown (preventing canvas capture steal) AND click fallback!
+    const releaseBtn = uiRoot.querySelector<HTMLButtonElement>("[data-obs-act='release']");
+    if (releaseBtn) {
+      let released = false;
+      const doRelease = (ev: Event) => {
+        ev.stopPropagation();
+        if (released) return;
+        released = true;
+        exitGrab();
+      };
+      releaseBtn.addEventListener("pointerdown", doRelease);
+      releaseBtn.addEventListener("click", doRelease);
+    }
+    uiRoot.querySelector("[data-obs-act='flip-cam']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      grabCamViewSide = grabCamViewSide === "south" ? "north" : "south";
+      mountedGrabId = null;
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-obs-act='exit-periscope']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      periscopeViewActive = false;
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-obs-act='view-periscope']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      exitGrab();
+      periscopeViewActive = true;
       renderHUD();
     });
     uiRoot.querySelector("[data-obs-act='sit-toggle']")?.addEventListener("click", () => {
       obs.seatedInChair = !obs.seatedInChair;
       if (obs.seatedInChair) {
         grabbingObsId = null;
+        grabSession = null;
+        grabCamSavedPose = null;
         pose.x = OBS.CHAIR_RAIL_X;
         pose.y = OBS.OPT_FLOOR_Y + 1.28;
         pose.z = getChairRailZ(obs.chairPos);
-        // Face straight through the dual NW bronze sighting rings out toward the White Tower!
-        pose.yaw = Math.PI / 2 - 0.34;
-        pose.pitch = 0.08;
+        // P1-02: Face straight along true 3D White Tower sightline through dual bronze rings!
+        const ang = getTowerSightlineAngles();
+        pose.yaw = ang.yaw;
+        pose.pitch = ang.pitch;
       } else {
-        pose.x = OBS.CHAIR_RAIL_X + 0.85;
+        pose.x = OBS.CHAIR_RAIL_X + 0.9;
         pose.y = OBS.OPT_FLOOR_Y + 1.65;
       }
       persist();
@@ -1018,9 +1222,27 @@ function renderHUD(): void {
         renderHUD();
       }
     });
+    // P1-04: Both tap-to-insert AND drag-up-into-projector-slot work smoothly!
     uiRoot.querySelectorAll<HTMLButtonElement>("[data-obs-insert]").forEach((btn) => {
+      const sid = btn.getAttribute("data-obs-insert") as SlideId;
+      let startY = 0;
+      let insertedByDrag = false;
+      btn.addEventListener("pointerdown", (ev) => {
+        ev.stopPropagation();
+        startY = ev.clientY;
+        insertedByDrag = false;
+      });
+      btn.addEventListener("pointerup", (ev) => {
+        if (startY - ev.clientY > 28) {
+          insertedByDrag = true;
+          insertSlideIntoProjector(state, sid);
+          playGlassSlot();
+          persist();
+          renderHUD();
+        }
+      });
       btn.addEventListener("click", () => {
-        const sid = btn.getAttribute("data-obs-insert") as SlideId;
+        if (insertedByDrag) return;
         insertSlideIntoProjector(state, sid);
         playGlassSlot();
         persist();
@@ -1031,7 +1253,7 @@ function renderHUD(): void {
       obs.handMirrorLocation = "periscope";
       obs.heldTool = null;
       playBronzeDetent(200);
-      showToast("手持鏡已插入潛望槽", 2.8);
+      showToast("手持鏡已插入潛望槽（可點「透過潛望鏡查看」）", 3.0);
       persist();
       renderHUD();
     });
@@ -1049,6 +1271,57 @@ function renderHUD(): void {
       playBronzeDetent(90);
       persist();
     });
+    // P1-04: Clickable held slide chips & rubbing toggle
+    uiRoot.querySelectorAll<HTMLButtonElement>("[data-inspect-slide]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const sid = btn.getAttribute("data-inspect-slide") as SlideId;
+        if (inspectingHeld?.kind === "slide" && inspectingHeld.id === sid) {
+          inspectingHeld = null;
+        } else {
+          inspectingHeld = { kind: "slide", id: sid };
+        }
+        renderHUD();
+      });
+    });
+    uiRoot.querySelector("[data-obs-act='toggle-rubbing']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      inspectingHeld = inspectingHeld?.kind === "rubbing" ? null : { kind: "rubbing" };
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-inhand='rot']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (inspectingHeld?.kind === "slide") {
+        rotateSlide(state, inspectingHeld.id, 1);
+        playGlassSlot();
+        persist();
+        renderHUD();
+      }
+    });
+    uiRoot.querySelector("[data-inhand='flip']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (inspectingHeld?.kind === "slide") {
+        flipSlide(state, inspectingHeld.id);
+        playGlassSlot();
+        persist();
+        renderHUD();
+      }
+    });
+    uiRoot.querySelector("[data-inhand='insert']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (inspectingHeld?.kind === "slide") {
+        insertSlideIntoProjector(state, inspectingHeld.id);
+        inspectingHeld = null;
+        playGlassSlot();
+        persist();
+        renderHUD();
+      }
+    });
+    uiRoot.querySelector("[data-inhand='close']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      inspectingHeld = null;
+      renderHUD();
+    });
   };
 
   const bindBanners = () => {
@@ -1062,7 +1335,17 @@ function renderHUD(): void {
     });
   };
 
-  if (canPatchInPlace) {
+  if (canPatchWhileGrabbing) {
+    const toastSlot = uiRoot.querySelector("#hud-toast-slot");
+    if (toastSlot) toastSlot.innerHTML = toastHtml;
+    const heldSlot = uiRoot.querySelector("#hud-held-slot");
+    if (heldSlot) heldSlot.innerHTML = heldChipHtml;
+    const inHandSlot = uiRoot.querySelector("#hud-inhand-slot");
+    if (inHandSlot) inHandSlot.innerHTML = inHandHtml;
+    return;
+  }
+
+  if (canPatchTouchIdle) {
     uiRoot.querySelector(".hud-reticle")?.classList.toggle("is-hover", Boolean(activePromptItem));
     const toastSlot = uiRoot.querySelector("#hud-toast-slot");
     if (toastSlot) toastSlot.innerHTML = toastHtml;
@@ -1072,6 +1355,8 @@ function renderHUD(): void {
     if (iosSlot) iosSlot.innerHTML = iosHintHtml;
     const heldSlot = uiRoot.querySelector("#hud-held-slot");
     if (heldSlot) heldSlot.innerHTML = heldChipHtml;
+    const inHandSlot = uiRoot.querySelector("#hud-inhand-slot");
+    if (inHandSlot) inHandSlot.innerHTML = inHandHtml;
     bindBanners();
     bindObsHudActions();
     const interactBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='interact']");
@@ -1100,6 +1385,7 @@ function renderHUD(): void {
   }
 
   mountedHudTouch = touchOn;
+  mountedGrabId = grabbingObsId;
 
   if (!touchOn) {
     touchCtrl.detach();
@@ -1107,11 +1393,12 @@ function renderHUD(): void {
       <div class="hud-reticle ${activePromptItem ? "is-hover" : ""}"></div>
       <button class="hud-fs-btn ${fsActive ? "is-active" : ""}" data-action="fullscreen" aria-label="${fsLabel}">${fsLabel}</button>
       ${promptHtml}
-      ${toastHtml}
+      <div id="hud-toast-slot">${toastHtml}</div>
       ${silverTagHtml}
       ${onboardHtml}
       ${grabBarHtml}
-      ${heldChipHtml}
+      <div id="hud-held-slot">${heldChipHtml}</div>
+      <div id="hud-inhand-slot">${inHandHtml}</div>
       ${orientHtml}
       ${iosHintHtml}
     `;
@@ -1124,12 +1411,13 @@ function renderHUD(): void {
   }
 
   uiRoot.innerHTML = `
-    ${grabbingObsId ? "" : `<div id="touch-pad" class="touch-pad" aria-hidden="true"><div id="joy-base" class="joy-base"><div id="joy-knob" class="joy-knob"></div></div></div>`}
+    ${grabbingObsId || periscopeViewActive ? "" : `<div id="touch-pad" class="touch-pad" aria-hidden="true"><div id="joy-base" class="joy-base"><div id="joy-knob" class="joy-knob"></div></div></div>`}
     <div class="hud-reticle ${activePromptItem ? "is-hover" : ""}"></div>
     <div id="hud-toast-slot">${toastHtml}</div>
     <div id="hud-orient-slot">${orientHtml}</div>
     <div id="hud-ios-slot">${iosHintHtml}</div>
     <div id="hud-held-slot">${heldChipHtml}</div>
+    <div id="hud-inhand-slot">${inHandHtml}</div>
     ${grabBarHtml}
     <div class="touch-utils">
       <button class="touch-btn touch-util ${silverSight ? "is-active" : ""}" data-touch="silver" style="${state.knowledge.silverSightAwakened ? "" : "display:none"}" aria-label="銀光視界">F</button>
@@ -1139,13 +1427,13 @@ function renderHUD(): void {
       <button class="touch-btn touch-util" data-touch="menu" aria-label="選單">設</button>
     </div>
     ${
-      grabbingObsId
+      grabbingObsId || periscopeViewActive
         ? ""
         : `<button class="touch-btn touch-interact ${activePromptItem ? "is-ready" : ""}" data-touch="interact" ${activePromptItem ? "" : "disabled"} aria-label="互動">${activePromptItem ? activePromptItem.label.replace(/^檢視|^閱讀|^操作|^抓住|^拿起|^推拉或坐上/, "互動 ") : "互動"}</button>`
     }
   `;
 
-  if (!grabbingObsId) {
+  if (!grabbingObsId && !periscopeViewActive) {
     touchCtrl.attach(
       uiRoot.querySelector("#touch-pad"),
       uiRoot.querySelector("#joy-base"),
@@ -1161,12 +1449,12 @@ function renderHUD(): void {
     toggleSilverSight();
   });
   uiRoot.querySelector("[data-touch='tree']")?.addEventListener("click", () => {
-    grabbingObsId = null;
+    exitGrab();
     worldTreeView.resetSelection();
     setMode("tree");
   });
   uiRoot.querySelector("[data-touch='journal']")?.addEventListener("click", () => {
-    grabbingObsId = null;
+    exitGrab();
     journalView.prepareOpen();
     setMode("journal");
   });
@@ -1174,7 +1462,7 @@ function renderHUD(): void {
     void handleToggleFullscreen();
   });
   uiRoot.querySelector("[data-touch='menu']")?.addEventListener("click", () => {
-    grabbingObsId = null;
+    exitGrab();
     setMode("menu");
   });
   bindObsHudActions();
@@ -1822,6 +2110,28 @@ function renderUI(): void {
 // ---------------------------------------------------------------------------
 const camDir = new THREE.Vector3();
 const toItem = new THREE.Vector3();
+const obsRaycaster = new THREE.Raycaster();
+const allObsOccluders: THREE.Object3D[] = [
+  ...obsArch.occluderMeshes,
+  ...obsMechs.occluderMeshes,
+];
+
+function isOccludedBySolid(origin: THREE.Vector3, target: THREE.Vector3, itemId: ObservatoryInteractId): boolean {
+  const dir = target.clone().sub(origin);
+  const dist = dir.length();
+  if (dist < 0.25) return false;
+  dir.divideScalar(dist);
+  obsRaycaster.set(origin, dir);
+  obsRaycaster.near = 0.08;
+  obsRaycaster.far = Math.max(0.1, dist - 0.16);
+  const hits = obsRaycaster.intersectObjects(allObsOccluders, false);
+  for (const h of hits) {
+    if (!h.object.visible) continue;
+    if (h.object.userData?.obsInteractId === itemId) continue;
+    return true;
+  }
+  return false;
+}
 
 function detectHoveredInteractable(): InteractableDef | null {
   env.camera.getWorldDirection(camDir);
@@ -1829,7 +2139,6 @@ function detectHoveredInteractable(): InteractableDef | null {
   let bestScore = -1;
 
   for (const item of mechs.items) {
-    // Only allow inspecting forecourt gate directly when it's closed (or from close up)
     toItem.copy(item.anchor).sub(env.camera.position);
     const dist = toItem.length();
     if (dist > item.maxDist) continue;
@@ -1852,12 +2161,15 @@ function detectHoveredObservatory(): ObservatoryInteractable | null {
 
   for (const item of obsMechs.items) {
     if (item.anchor.y < -50) continue;
+    if (!isObservatoryInteractableAllowed(item.id, state)) continue;
     if (item.floorHint !== undefined && Math.abs(curFloor - item.floorHint) > 2.8) continue;
     toItem.copy(item.anchor).sub(env.camera.position);
     const dist = toItem.length();
     if (dist > item.maxDist) continue;
     const dot = toItem.normalize().dot(camDir);
     if (dot < 0.78) continue;
+    // P0-00, P0-03, P0-04: Real 3D occlusion check against walls, boards, closed doors & sliding stone wall!
+    if (isOccludedBySolid(env.camera.position, item.anchor, item.id)) continue;
     const score = dot - dist * 0.04;
     if (score > bestScore) {
       bestScore = score;
@@ -1955,7 +2267,7 @@ function frame(now: number): void {
     obsSeqTimer += dt;
     obs.wallProgress = Math.min(1.0, obs.wallProgress + dt * 0.48);
     if (obs.wallProgress >= 1.0) {
-      finalizeWallSequence(state, env.captureThumbnail());
+      finalizeWallSequence(state, env.captureThumbnail(), syncStateFromPose);
       if (obs.wallOutcome === "tuned") {
         obsWaterDelayTimer = 2.1;
       }
@@ -1995,39 +2307,104 @@ function frame(now: number): void {
     inspectTargetPos.copy(inspected.inspectTarget).addScaledVector(dir, targetDist);
     env.camera.position.lerp(inspectTargetPos, Math.min(1, dt * 7));
     env.camera.lookAt(inspectLookAt);
+  } else if (mode === "explore" && periscopeViewActive) {
+    // P0-08: Periscope view looking straight West along the -12m underground light channel!
+    const pPos = new THREE.Vector3(OBS.CHANNEL_EAST_X - 0.35, OBS.CHANNEL_Y + 0.85, OBS.CHANNEL_Z);
+    const pLook = new THREE.Vector3(OBS.CHANNEL_WEST_X, OBS.CHANNEL_Y + 0.9, OBS.CHANNEL_Z);
+    env.camera.position.lerp(pPos, Math.min(1, dt * 8));
+    env.camera.lookAt(pLook);
+  } else if (
+    mode === "explore" &&
+    (grabbingObsId === "obs-main-mirror" ||
+      grabbingObsId === "obs-small-mirror" ||
+      grabbingObsId === "obs-chair" ||
+      grabbingObsId === "obs-projector")
+  ) {
+    // P0-01 & P1-03: Dynamic anchor-derived observation cameras while manipulating optical mechanisms!
+    const targetCam = new THREE.Vector3();
+    const targetLook = new THREE.Vector3();
+    if (grabbingObsId === "obs-main-mirror") {
+      // Derived from room & mechanism anchors (matching REWORLD-mirror-view.png: right Main Mirror, center Chair/Projector, left carved frame & mural!)
+      const midX = (OBS.MAIN_MIRROR.x + OBS.CHAIR_RAIL_X) * 0.5;
+      const camZ = grabCamViewSide === "south" ? OBS.OPT_MAX_Z - 0.85 : OBS.OPT_MIN_Z + 4.0;
+      targetCam.set(midX, OBS.OPT_FLOOR_Y + 5.5, camZ);
+      targetLook.set(
+        (OBS.PROJ_WALL_X + OBS.MAIN_MIRROR.x) * 0.52,
+        OBS.OPT_FLOOR_Y + 1.55,
+        (OBS.PROJ_WALL_Z + OBS.MAIN_MIRROR.z) * 0.5,
+      );
+      // Gently bias lookAt toward beam hit point if spot leaves current FOV (ceiling/table/hole!)
+      if (lastOptics.mainBeam.active) {
+        const spot = new THREE.Vector3(
+          lastOptics.mainBeam.end.x,
+          lastOptics.mainBeam.end.y,
+          lastOptics.mainBeam.end.z,
+        );
+        const projSpot = spot.clone().project(env.camera);
+        if (Math.abs(projSpot.x) > 0.78 || Math.abs(projSpot.y) > 0.78 || projSpot.z > 1) {
+          targetLook.lerp(spot, 0.42);
+        }
+      }
+    } else if (grabbingObsId === "obs-small-mirror") {
+      // Close-up framing Window 2 sill, Small Mirror notch & incoming beam spot
+      targetCam.set(OBS.SMALL_MIRROR.x - 1.65, OBS.SMALL_MIRROR.y + 0.35, OBS.SMALL_MIRROR.z + 1.35);
+      targetLook.set(OBS.SMALL_MIRROR.x - 0.15, OBS.SMALL_MIRROR.y - 0.2, OBS.SMALL_MIRROR.z);
+    } else if (grabbingObsId === "obs-chair") {
+      // Keep both Chair rail and West Projection Wall clearly readable
+      targetCam.set(OBS.CHAIR_RAIL_X + 2.35, OBS.OPT_FLOOR_Y + 2.15, OBS.PROJ_WALL_Z + 2.2);
+      targetLook.set(OBS.PROJ_WALL_X + 0.5, OBS.OPT_FLOOR_Y + 1.95, OBS.PROJ_WALL_Z);
+    } else {
+      // obs-projector: clear view of Projector slot AND full West Projection Wall glyphs (P1-03)
+      targetCam.set(OBS.PROJECTOR.x + 2.1, OBS.OPT_FLOOR_Y + 1.95, OBS.PROJECTOR.z + 1.55);
+      targetLook.set(OBS.PROJ_WALL_X + 0.2, OBS.OPT_FLOOR_Y + 2.0, OBS.PROJ_WALL_Z);
+    }
+    env.camera.position.lerp(targetCam, Math.min(1, dt * 7.5));
+    env.camera.lookAt(targetLook);
   } else {
     player.update(dt, pose, arch.colliders, obsArch.floorZones);
+    // P1-01: Safe player clearance if West Door closes while player stands inside doorframe
+    if (
+      obs.westDoorOpen < 0.45 &&
+      Math.abs(pose.y - 1.65 - OBS.OPT_FLOOR_Y) < 1.2 &&
+      Math.abs(pose.x - OBS.WEST_DOOR_X) < 0.72 &&
+      Math.abs(pose.z - OBS.WEST_DOOR_Z) < 1.35
+    ) {
+      pose.x = pose.x < OBS.WEST_DOOR_X ? OBS.WEST_DOOR_X - 0.78 : OBS.WEST_DOOR_X + 0.78;
+    }
     env.camera.position.set(pose.x, pose.y, pose.z);
     env.camera.rotation.order = "YXZ";
     env.camera.rotation.y = pose.yaw;
     env.camera.rotation.x = pose.pitch;
 
-    // Detect Sanctum & Courtyard entry for World Tree nodes
+    // Detect Sanctum & Courtyard entry for World Tree nodes (P0-06: sync live pose BEFORE creating node!)
     const curRoom = detectRoomId(pose.x, pose.z);
     if (curRoom !== state.world.roomId) {
       state.world.roomId = curRoom;
       if (curRoom === "sanctum") {
+        syncStateFromPose();
         const n4 = onEnterSanctum(state, env.captureThumbnail());
         if (n4) {
           playChime(587.33, 1.0);
           showToast("已抵達銀樹聖壇 · 世界樹已記錄新節點", 4.0);
           persist();
         }
-      } else if (curRoom === "courtyard" && !obs.courtyardNodeCreated) {
-        obs.courtyardNodeCreated = true;
-        addObservatoryNode(state, {
-          nodeId: "obs-courtyard",
-          parentId: state.nodes.some((n) => n.nodeId === "n5-awakened")
-            ? "n5-awakened"
-            : state.activeNodeId,
-          title: "初抵中央觀測庭",
-          summary: "穿過石廊，抵達下沉的中央觀測庭。",
-          roomId: "courtyard",
-          relPos: { x: 0.96, y: 0.48 },
-          thumbnail: env.captureThumbnail(),
-        });
-        persist();
       }
+    }
+    if (curRoom === "courtyard" && pose.z < -35.8 && !obs.courtyardNodeCreated) {
+      obs.courtyardNodeCreated = true;
+      syncStateFromPose();
+      addObservatoryNode(state, {
+        nodeId: "obs-courtyard",
+        parentId: state.nodes.some((n) => n.nodeId === "n5-awakened")
+          ? "n5-awakened"
+          : state.activeNodeId,
+        title: "初抵中央觀測庭",
+        summary: "穿過石廊，抵達下沉的中央觀測庭。",
+        roomId: "courtyard",
+        relPos: { x: 0.96, y: 0.48 },
+        thumbnail: env.captureThumbnail(),
+      });
+      persist();
     }
 
     if (mode === "explore") {
@@ -2039,18 +2416,21 @@ function frame(now: number): void {
           persist();
         }
       }
-      const nextHover = detectHoveredInteractable();
-      const nextObsHover = detectHoveredObservatory();
-      if (nextHover?.id !== hovered?.id || nextObsHover?.id !== hoveredObs?.id) {
-        hovered = nextHover;
-        hoveredObs = nextObsHover;
-        renderHUD();
+      // P2-02: Never let hover flicker trigger HUD re-renders while actively grabbing a mechanism!
+      if (!grabbingObsId) {
+        const nextHover = detectHoveredInteractable();
+        const nextObsHover = detectHoveredObservatory();
+        if (nextHover?.id !== hovered?.id || nextObsHover?.id !== hoveredObs?.id) {
+          hovered = nextHover;
+          hoveredObs = nextObsHover;
+          renderHUD();
+        }
       }
     }
   }
 
-  // Compute handheld tool world position (right-lower field of view)
-  const handPos = new THREE.Vector3(0.32, -0.26, -0.58).applyMatrix4(env.camera.matrixWorld);
+  // Compute handheld tool world position (slightly lower right-hand offset so it doesn't block wall projections — P1-03)
+  const handPos = new THREE.Vector3(0.36, -0.34, -0.62).applyMatrix4(env.camera.matrixWorld);
   lastOptics = evaluateOptics(obs, { x: handPos.x, y: handPos.y, z: handPos.z });
 
   arch.updateDynamic(dt, elapsed, {

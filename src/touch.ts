@@ -22,6 +22,7 @@ export function resolveTouchEnabled(mode: TouchMode): boolean {
 
 export interface TouchControllerHooks {
   isActive(): boolean;
+  canMove?(): boolean;
   getSensitivity(): number;
   onMove(forward: number, strafe: number, sprint: boolean): void;
   onLook(yawDelta: number, pitchDelta: number): void;
@@ -125,7 +126,8 @@ export class TouchController {
     e.preventDefault();
 
     const half = window.innerWidth * 0.5;
-    if (e.clientX < half && this.movePointerId === null) {
+    const allowMove = this.hooks.canMove ? this.hooks.canMove() : true;
+    if (e.clientX < half && allowMove && this.movePointerId === null) {
       this.movePointerId = e.pointerId;
       const clampedX = Math.max(72, Math.min(half - 24, e.clientX));
       const clampedY = Math.max(72, Math.min(window.innerHeight - 72, e.clientY));

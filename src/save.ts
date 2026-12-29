@@ -142,6 +142,8 @@ function validateObservatory(raw: unknown): ObservatorySnapshot {
     projectorSlideId: projId,
     smallMirrorYaw: num(o.smallMirrorYaw, base.smallMirrorYaw),
     smallMirrorPitch: num(o.smallMirrorPitch, base.smallMirrorPitch),
+    sealedSmallMirrorYaw: isNum(o.sealedSmallMirrorYaw) ? o.sealedSmallMirrorYaw : null,
+    sealedSmallMirrorPitch: isNum(o.sealedSmallMirrorPitch) ? o.sealedSmallMirrorPitch : null,
     northTunedNodeCreated: Boolean(o.northTunedNodeCreated),
     holeLidOpen: clamp01(o.holeLidOpen, base.holeLidOpen),
     heldTool,
@@ -156,6 +158,8 @@ function validateObservatory(raw: unknown): ObservatorySnapshot {
     armillaryLastLockDir: 0,
     courtyardNodeCreated: Boolean(o.courtyardNodeCreated),
     beforeDoorNodeCreated: Boolean(o.beforeDoorNodeCreated),
+    beforeDoorNodeId: typeof o.beforeDoorNodeId === "string" ? o.beforeDoorNodeId : null,
+    northAttemptNodeId: typeof o.northAttemptNodeId === "string" ? o.northAttemptNodeId : null,
   });
 }
 const VALID_GLYPHS = new Set<string>(GLYPH_ORDER);

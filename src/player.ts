@@ -136,6 +136,7 @@ export class PlayerController {
     private readonly getSensitivity: () => number,
     private readonly onFootstep: () => void,
     private readonly onMoved: () => void,
+    private readonly canLook: () => boolean = canMove,
   ) {
     this.bind();
   }
@@ -214,7 +215,7 @@ export class PlayerController {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (isTypingInField()) return;
-    if (!this.canMove()) return;
+    if (!this.canMove() && !this.canLook()) return;
     this.keys.add(e.code);
   };
 
@@ -234,7 +235,7 @@ export class PlayerController {
   };
 
   private onMouseDown = (e: MouseEvent): void => {
-    if (!this.canMove()) return;
+    if (!this.canLook()) return;
     if (e.button === 2) {
       e.preventDefault();
       this.rmbDragging = true;
@@ -247,7 +248,7 @@ export class PlayerController {
   private pendingPitchDelta = 0;
 
   private onMouseMove = (e: MouseEvent): void => {
-    if (!this.canMove()) return;
+    if (!this.canLook()) return;
     const sens = 0.0024 * this.getSensitivity();
     if (this.pointerLocked) {
       this.pendingYawDelta -= e.movementX * sens;
@@ -292,24 +293,35 @@ export class PlayerController {
     colliders: Collider[],
     floorZones: FloorZone[] = [],
   ): void {
-    if (!this.canMove()) {
+    const allowLook = this.canLook();
+    const allowMove = this.canMove();
+    if (!allowLook && !allowMove) {
       this.pendingYawDelta = 0;
       this.pendingPitchDelta = 0;
       return;
     }
 
-    // Apply mouse look deltas
-    pose.yaw += this.pendingYawDelta;
-    pose.pitch += this.pendingPitchDelta;
-    this.pendingYawDelta = 0;
-    this.pendingPitchDelta = 0;
+    // Apply mouse / touch / arrow-key look deltas (allowed even while seated in Observation Chair! P1-02)
+    if (allowLook) {
+      pose.yaw += this.pendingYawDelta;
+      pose.pitch += this.pendingPitchDelta;
+      this.pendingYawDelta = 0;
+      this.pendingPitchDelta = 0;
 
-    // Backup arrow-key look turning
-    if (this.keys.has("ArrowLeft")) pose.yaw += ARROW_TURN_SPEED * dt;
-    if (this.keys.has("ArrowRight")) pose.yaw -= ARROW_TURN_SPEED * dt;
-    if (this.keys.has("ArrowUp")) pose.pitch += ARROW_TURN_SPEED * 0.72 * dt;
-    if (this.keys.has("ArrowDown")) pose.pitch -= ARROW_TURN_SPEED * 0.72 * dt;
-    pose.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pose.pitch));
+      if (this.keys.has("ArrowLeft")) pose.yaw += ARROW_TURN_SPEED * dt;
+      if (this.keys.has("ArrowRight")) pose.yaw -= ARROW_TURN_SPEED * dt;
+      if (this.keys.has("ArrowUp")) pose.pitch += ARROW_TURN_SPEED * 0.72 * dt;
+      if (this.keys.has("ArrowDown")) pose.pitch -= ARROW_TURN_SPEED * 0.72 * dt;
+      pose.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pose.pitch));
+    } else {
+      this.pendingYawDelta = 0;
+      this.pendingPitchDelta = 0;
+    }
+
+    if (!allowMove) {
+      this.stepAccum = 0;
+      return;
+    }
 
     let curFloorY = pose.y - EYE_HEIGHT;
 

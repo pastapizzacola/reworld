@@ -142,15 +142,14 @@ function raycastOpticsRoom(origin: Vec3, dir: Vec3): {
     }
   };
 
-  // West interior wall (x = -14.55) / sealed projection panel (x = -13.95, z: -47.25..-43.95) / mural (z: -44.0..-40.4)
+  // West interior wall (x = -14.55) / linked projection panel (x = -14.42, z: -46.85..-43.55) / mural (z: -43.3..-39.7)
   if (dir.x < -1e-4) {
-    // Projection surface sits slightly proud of west wall (keep z < -47.25 clear for White Tower sighting window!)
     testPlane((OBS.PROJ_WALL_X + 0.09 - origin.x) / dir.x, 1, 0, 0, (_x, y, z) =>
-      z >= -47.25 && z <= -43.95 && y >= 4.0 && y <= 8.0 ? "proj-wall" : null,
+      z >= OBS.PROJ_WALL_Z - 1.65 && z <= OBS.PROJ_WALL_Z + 1.65 && y >= 4.2 && y <= 8.2 ? "proj-wall" : null,
     );
-    // Official 3:2 Mural on SW wall (x = -14.50 front face, y: 5.1..7.5, z: -44.0..-40.4)
+    // Official 3:2 Mural on SW wall (x = -14.50 front face, y: 5.0..7.4, z: -43.3..-39.7)
     testPlane((OBS.MURAL_POS.x + 0.05 - origin.x) / dir.x, 1, 0, 0, (_x, y, z) =>
-      z >= -44.0 && z <= -40.4 && y >= 5.0 && y <= 7.6 ? "mural" : null,
+      z >= OBS.MURAL_POS.z - 1.8 && z <= OBS.MURAL_POS.z + 1.8 && y >= 5.0 && y <= 7.5 ? "mural" : null,
     );
     testPlane((OBS.OPT_MIN_X + 0.25 - origin.x) / dir.x, 1, 0, 0, () => "wall");
   }
@@ -160,21 +159,20 @@ function raycastOpticsRoom(origin: Vec3, dir: Vec3): {
     testPlane((OBS.OPT_MAX_X - 0.25 - origin.x) / dir.x, -1, 0, 0, () => "wall");
   }
 
-  // North wall (z = -51.7)
+  // North wall (z = -52.2)
   if (dir.z < -1e-4) {
     testPlane((OBS.OPT_MIN_Z + 0.3 - origin.z) / dir.z, 0, 0, 1, () => "wall");
   }
 
-  // South wall (z = -40.3)
+  // South wall (z = -39.8)
   if (dir.z > 1e-4) {
     testPlane((OBS.OPT_MAX_Z - 0.3 - origin.z) / dir.z, 0, 0, -1, () => "wall");
   }
 
   // Floor (+4.0) — check Study Table & Floor Observation Hole!
   if (dir.y < -1e-4) {
-    // Table top at y = 4.90, x: -10.4..-7.6, z: -42.2..-40.6
     testPlane((4.9 - origin.y) / dir.y, 0, 1, 0, (x, _y, z) =>
-      x >= -10.5 && x <= -7.5 && z >= -42.3 && z <= -40.5 ? "table" : null,
+      x >= OBS.TABLE_POS.x - 1.55 && x <= OBS.TABLE_POS.x + 1.55 && z >= OBS.TABLE_POS.z - 0.75 && z <= OBS.TABLE_POS.z + 0.75 ? "table" : null,
     );
     // Floor Observation Hole around (-8.6, 4.0, -46.0), r = 0.85
     testPlane((OBS.OPT_FLOOR_Y + 0.04 - origin.y) / dir.y, 0, 1, 0, (x, _y, z) =>
@@ -274,7 +272,7 @@ export function evaluateOptics(
   const beamAtChairY = hasWestPlane ? mainMirrorPos.y + mainDir.y * tChair : -99;
   const beamAtChairZ = hasWestPlane ? mainMirrorPos.z + mainDir.z * tChair : -99;
 
-  // Compute beam position on West projection wall (x = OBS.PROJ_WALL_X = -13.95)
+  // Compute beam position on West projection wall (x = OBS.PROJ_WALL_X = -14.42)
   const tWall = hasWestPlane ? (OBS.PROJ_WALL_X - mainMirrorPos.x) / mainDir.x : -1;
   const wallHitY = hasWestPlane ? mainMirrorPos.y + mainDir.y * tWall : -99;
   const wallHitZ = hasWestPlane ? mainMirrorPos.z + mainDir.z * tWall : -99;
@@ -282,29 +280,34 @@ export function evaluateOptics(
     hasWestPlane &&
     wallHitY >= 4.2 &&
     wallHitY <= 8.4 &&
-    wallHitZ >= -49.5 &&
-    wallHitZ <= -43.0;
+    wallHitZ >= OBS.PROJ_WALL_Z - 2.4 &&
+    wallHitZ <= OBS.PROJ_WALL_Z + 2.4;
 
-  // Chair "影" projection (shifts continuously with chairPos & mirror angle!)
+  // Chair "影" projection (shifts continuously with chairPos & mirror angle, cleanly in South half of carved frame!)
   const chairZ = getChairRailZ(obs.chairPos);
   const chairIlluminated =
     hitsProjZone &&
-    Math.abs(beamAtChairZ - chairZ) < 1.55 + blinds * 1.15 &&
-    Math.abs(beamAtChairY - 5.2) < 1.8;
+    Math.abs(beamAtChairZ - chairZ) < 1.65 + blinds * 1.15 &&
+    Math.abs(beamAtChairY - 5.3) < 1.9;
 
-  // Map chair Z offset into wall projection position (5cm IN FRONT of projWall front face +0.09!)
   const chairProjPos: Vec3 = {
-    x: OBS.PROJ_WALL_X + 0.14,
-    y: Math.max(4.7, Math.min(7.5, wallHitY + 0.06)),
-    z: Math.max(-47.1, Math.min(-44.1, chairZ + (chairZ - mainMirrorPos.z) * 0.14)),
+    x: OBS.PROJ_WALL_X + 0.145,
+    y: Math.max(5.2, Math.min(7.1, wallHitY + 0.72)),
+    z: Math.max(OBS.PROJ_WALL_Z - 1.35, Math.min(OBS.PROJ_WALL_Z + 1.35, chairZ + (chairZ - mainMirrorPos.z) * 0.16)),
   };
-  const blindsContrast = blinds < 0.04 ? 0 : blinds <= 0.85 ? 0.55 + 0.45 * (1 - Math.abs(blinds - 0.52) / 0.52) : 0.68;
-  const wallDarkBoost = 0.52 + obs.wallProgress * 0.48;
+  // Crisp high contrast inside blinds 0.22..0.78; noticeably washed out when blinds > 0.82 (P1-03)
+  const blindsContrast =
+    blinds < 0.04
+      ? 0
+      : blinds <= 0.78
+        ? 0.68 + 0.32 * (1 - Math.abs(blinds - 0.5) / 0.5)
+        : Math.max(0.28, 0.68 - (blinds - 0.78) * 1.8);
+  const wallDarkBoost = 0.48 + obs.wallProgress * 0.52;
   const chairProjOpacity = chairIlluminated
-    ? Math.min(1, win1Intensity * blindsContrast * wallDarkBoost * Math.max(0.28, 1 - Math.abs(beamAtChairZ - chairZ) / 4.4))
+    ? Math.min(1, win1Intensity * blindsContrast * wallDarkBoost * Math.max(0.32, 1 - Math.abs(beamAtChairZ - chairZ) / 4.4))
     : 0;
 
-  // Slide projection (EVERY inserted slide projects its own glyph, flipped & rotated live!)
+  // Slide projection (EVERY inserted slide projects its own glyph cleanly in North half of carved frame!)
   const insertedSlideId = obs.projectorSlideId;
   const insertedSlide = insertedSlideId ? obs.slides[insertedSlideId] : null;
   const projZ = OBS.PROJECTOR.z;
@@ -312,22 +315,32 @@ export function evaluateOptics(
     Boolean(insertedSlide) &&
     hitsProjZone &&
     Math.abs(beamAtChairZ - projZ) < 1.9 + blinds * 1.35 &&
-    Math.abs(beamAtChairY - 5.2) < 1.8;
+    Math.abs(beamAtChairY - 5.3) < 1.9;
 
   const slideProjPos: Vec3 = {
-    x: OBS.PROJ_WALL_X + 0.145,
-    y: Math.max(4.7, Math.min(7.5, wallHitY + 0.06)),
-    z: Math.max(-47.1, Math.min(-44.1, projZ + (projZ - mainMirrorPos.z) * 0.14)),
+    x: OBS.PROJ_WALL_X + 0.15,
+    y: Math.max(5.2, Math.min(7.1, wallHitY + 0.72)),
+    z: Math.max(OBS.PROJ_WALL_Z - 1.35, Math.min(OBS.PROJ_WALL_Z + 1.35, projZ + (projZ - mainMirrorPos.z) * 0.16)),
   };
   const slideProjOpacity = projIlluminated
-    ? Math.min(1, win1Intensity * blindsContrast * wallDarkBoost * Math.max(0.28, 1 - Math.abs(beamAtChairZ - projZ) / 4.4))
+    ? Math.min(1, win1Intensity * blindsContrast * wallDarkBoost * Math.max(0.32, 1 - Math.abs(beamAtChairZ - projZ) / 4.4))
     : 0;
 
   // Secondary Window 2 -> Small Mirror -> room (State A) OR wall-back duct (State B/C)
+  // P0-00: Once counterweight triggers & wall deploys, evaluate strictly from FROZEN sealed angles!
   const wallDeployed = obs.wallProgress >= 0.88;
-  const smallMirrorState = isSmallMirrorTuned(obs);
+  const useSealed = obs.doorSequenceTriggered && wallDeployed;
+  const effSmallYaw =
+    useSealed && obs.sealedSmallMirrorYaw !== null && obs.sealedSmallMirrorYaw !== undefined
+      ? obs.sealedSmallMirrorYaw
+      : obs.smallMirrorYaw;
+  const effSmallPitch =
+    useSealed && obs.sealedSmallMirrorPitch !== null && obs.sealedSmallMirrorPitch !== undefined
+      ? obs.sealedSmallMirrorPitch
+      : obs.smallMirrorPitch;
+  const smallMirrorState = isSmallMirrorTuned(obs, useSealed);
   const smallMirrorPos: Vec3 = { ...OBS.SMALL_MIRROR };
-  const smallDir = mirrorDirFromAngles(obs.smallMirrorYaw, obs.smallMirrorPitch);
+  const smallDir = mirrorDirFromAngles(effSmallYaw, effSmallPitch);
 
   let win2InteriorBeam = emptyBeam();
   if (!wallDeployed) {
@@ -344,14 +357,14 @@ export function evaluateOptics(
     };
   }
 
-  // State C: purely physical check — wall deployed & Small Mirror aimed into wall-back duct
+  // State C: purely physical check — wall deployed & frozen Small Mirror aimed into wall-back duct
   const undergroundChannelActive = wallDeployed && smallMirrorState === "tuned";
   const poolGoldenPointActive = undergroundChannelActive;
 
   // Near-miss failure feedback (e.g. 15° off): weak skewed golden patch leaks beside floor slot
   const nearMissLeakVisible = wallDeployed && smallMirrorState === "near-miss";
-  const yawErr = normalizeDeg180(obs.smallMirrorYaw - 0);
-  const pitchErr = obs.smallMirrorPitch - -30;
+  const yawErr = normalizeDeg180(effSmallYaw - 0);
+  const pitchErr = effSmallPitch - -30;
   const nearMissLeakOffsetZ = Math.max(-1.0, Math.min(1.0, yawErr * 0.032));
   const nearMissLeakPos: Vec3 = {
     x: OBS.SLIDING_WALL_X - 0.55 - Math.max(-0.35, Math.min(0.45, pitchErr * 0.02)),
