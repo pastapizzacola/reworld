@@ -1654,3 +1654,66 @@ textarea {
     display: none;
   }
 }
+
+/* =========================================================================
+ * v0.4.5-proto Observatory direct-grab HUD & held-item chip
+ * ========================================================================= */
+.obs-grab-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(8, 15, 27, 0.72);
+  border: 1px solid rgba(220, 235, 255, 0.24);
+  backdrop-filter: blur(8px);
+  z-index: 42;
+  pointer-events: auto;
+  max-width: min(92vw, 680px);
+}
+.obs-grab-hint {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: rgba(232, 237, 242, 0.88);
+  text-align: center;
+}
+.obs-grab-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.obs-held-chip {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(10, 20, 34, 0.74);
+  border: 1px solid rgba(220, 193, 138, 0.42);
+  color: #f3e8d0;
+  font-size: 12px;
+  z-index: 38;
+  pointer-events: auto;
+}
+.obs-held-chip .chip-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 235, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8edf2;
+  cursor: pointer;
+}
+.touch-utils .touch-util {
+  min-width: 44px;
+  min-height: 44px;
+}

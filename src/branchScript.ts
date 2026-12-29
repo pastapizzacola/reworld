@@ -339,6 +339,94 @@ export function drawCompoundCanvas(
   ctx.restore();
 }
 
+/**
+ * Draws the exact canonical path from BRANCH_GLYPHS / glyphs.json (never delegated to legacy glyphs.ts).
+ * Matches C01.svg stroke-for-stroke for the observatory mural cartouche, chair cutout, and glass slides.
+ */
+export function drawCanonicalBranchPath(
+  ctx: CanvasRenderingContext2D,
+  idOrNum: string | number,
+  cx: number,
+  cy: number,
+  size: number,
+  color: string,
+  opts: { strokeWidth?: number; glowColor?: string; mirrored?: boolean; rotationRad?: number } = {},
+): void {
+  const g = getBranchGlyph(idOrNum);
+  if (!g) return;
+  const s = size / 40;
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (opts.rotationRad) ctx.rotate(opts.rotationRad);
+  if (opts.mirrored) ctx.scale(-1, 1);
+  ctx.translate(-size / 2, -size / 2);
+  ctx.scale(s, s);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = opts.strokeWidth ?? 2.6;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (opts.glowColor) {
+    ctx.shadowColor = opts.glowColor;
+    ctx.shadowBlur = 10;
+  }
+  if (typeof Path2D !== "undefined") {
+    ctx.stroke(new Path2D(g.path));
+  } else {
+    drawMiniPath(ctx, g.path);
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws the exact canonical C01.svg (viewBox 0 0 88 52) compound signature:
+ *   Box M4 3H84V49H4Z M44 3V12 M44 40V49 M8 8H12
+ *   Left G02 (影) transform="translate(6 10) scale(.78)"
+ *   Right G06 (印) transform="translate(45 7) scale(.94)"
+ */
+export function drawC01ExactCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  width: number,
+  color: string,
+  opts: { strokeWidth?: number; glowColor?: string } = {},
+): void {
+  const gLeft = getBranchGlyph("G02");
+  const gRight = getBranchGlyph("G06");
+  if (!gLeft || !gRight) return;
+  const height = (width * 52) / 88;
+  const s = width / 88;
+  const ox = cx - width / 2;
+  const oy = cy - height / 2;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(s, s);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = opts.strokeWidth ?? 2.3;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (opts.glowColor) {
+    ctx.shadowColor = opts.glowColor;
+    ctx.shadowBlur = 8;
+  }
+  const drawPathStr = (d: string) => {
+    if (typeof Path2D !== "undefined") ctx.stroke(new Path2D(d));
+    else drawMiniPath(ctx, d);
+  };
+  drawPathStr("M4 3H84V49H4Z M44 3V12 M44 40V49 M8 8H12");
+  ctx.save();
+  ctx.translate(6, 10);
+  ctx.scale(0.78, 0.78);
+  drawPathStr(gLeft.path);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(45, 7);
+  ctx.scale(0.94, 0.94);
+  drawPathStr(gRight.path);
+  ctx.restore();
+  ctx.restore();
+}
+
 // Lightweight fallback for environments without Path2D (e.g. Node unit tests)
 function drawMiniPath(ctx: CanvasRenderingContext2D, d: string): void {
   const tokens = d.match(/[A-Za-z]|-?\d+(?:\.\d+)?/g) ?? [];

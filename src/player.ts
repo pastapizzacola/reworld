@@ -19,11 +19,97 @@ const PITCH_LIMIT = Math.PI * 0.42;
 
 // World outer safety clamp so player can never leave the ruins map
 const WORLD_BOUNDS = {
-  minX: -35.4,
-  maxX: 10.4,
-  minZ: -29.4,
+  minX: -58.0,
+  maxX: 12.0,
+  minZ: -68.0,
   maxZ: 15.4,
 };
+
+/** Walkable surface descriptor for seamless multi-level exploration (0m / +2m / +4m / +8m / -3m). */
+export type FloorZone =
+  | {
+      kind: "box";
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
+      y: number;
+      ramp?: {
+        axis: "x" | "z";
+        /** Floor height at min edge of ramp axis */
+        yMin: number;
+        /** Floor height at max edge of ramp axis */
+        yMax: number;
+      };
+    }
+  | {
+      kind: "annulus";
+      cx: number;
+      cz: number;
+      innerR: number;
+      outerR: number;
+      y: number;
+      minAngle?: number;
+      maxAngle?: number;
+    };
+
+export function sampleFloorY(
+  x: number,
+  z: number,
+  curFloorY: number,
+  zones: FloorZone[],
+): number | null {
+  // Outside the Observatory expansion zone, preserve original flat 0m Ruins floor
+  if (z > -26.4 && x > -22.0) return 0;
+
+  let bestY: number | null = null;
+  let bestDelta = Infinity;
+  const maxStepUp = 0.85;
+  const maxDropDown = 1.05;
+
+  for (const fz of zones) {
+    let y: number | null = null;
+    if (fz.kind === "box") {
+      if (x >= fz.minX && x <= fz.maxX && z >= fz.minZ && z <= fz.maxZ) {
+        if (fz.ramp) {
+          const t =
+            fz.ramp.axis === "x"
+              ? (x - fz.minX) / Math.max(0.001, fz.maxX - fz.minX)
+              : (z - fz.minZ) / Math.max(0.001, fz.maxZ - fz.minZ);
+          y = fz.ramp.yMin + Math.max(0, Math.min(1, t)) * (fz.ramp.yMax - fz.ramp.yMin);
+        } else {
+          y = fz.y;
+        }
+      }
+    } else {
+      const dx = x - fz.cx;
+      const dz = z - fz.cz;
+      const r = Math.hypot(dx, dz);
+      if (r >= fz.innerR && r <= fz.outerR) {
+        let angOk = true;
+        if (fz.minAngle !== undefined && fz.maxAngle !== undefined) {
+          let a = Math.atan2(dz, dx);
+          if (a < fz.minAngle - Math.PI * 2) a += Math.PI * 2;
+          angOk = a >= fz.minAngle && a <= fz.maxAngle;
+        }
+        if (angOk) y = fz.y;
+      }
+    }
+    if (y === null) continue;
+    const dy = y - curFloorY;
+    if (dy <= maxStepUp && dy >= -maxDropDown) {
+      // Slightly prefer ramp/stair surfaces at step-in boundaries so players smoothly enter stairs
+      // instead of staying stuck on an overlapping flat lower/upper floor plane.
+      const isRamp = fz.kind === "box" && Boolean(fz.ramp);
+      const absD = Math.abs(dy) - (isRamp && dy >= -0.4 && dy <= 0.65 ? 0.45 : 0);
+      if (absD < bestDelta) {
+        bestDelta = absD;
+        bestY = y;
+      }
+    }
+  }
+  return bestY;
+}
 
 export function isTypingInField(): boolean {
   const el = document.activeElement;
@@ -200,7 +286,12 @@ export class PlayerController {
     e.preventDefault();
   };
 
-  update(dt: number, pose: PlayerPose, colliders: Collider[]): void {
+  update(
+    dt: number,
+    pose: PlayerPose,
+    colliders: Collider[],
+    floorZones: FloorZone[] = [],
+  ): void {
     if (!this.canMove()) {
       this.pendingYawDelta = 0;
       this.pendingPitchDelta = 0;
@@ -219,6 +310,8 @@ export class PlayerController {
     if (this.keys.has("ArrowUp")) pose.pitch += ARROW_TURN_SPEED * 0.72 * dt;
     if (this.keys.has("ArrowDown")) pose.pitch -= ARROW_TURN_SPEED * 0.72 * dt;
     pose.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pose.pitch));
+
+    let curFloorY = pose.y - EYE_HEIGHT;
 
     // WASD horizontal movement + virtual joystick vector relative to yaw (yaw = 0 looks toward -Z)
     let forward = this.virtualForward;
@@ -242,20 +335,23 @@ export class PlayerController {
 
       const sinY = Math.sin(pose.yaw);
       const cosY = Math.cos(pose.yaw);
-      // Forward vector = (-sinY, -cosY); Right vector = (cosY, -sinY)
       const vx = (-sinY * forward + cosY * strafe) * speed * dt;
       const vz = (-cosY * forward - sinY * strafe) * speed * dt;
 
-      // Separate axis sliding resolution for silky wall gliding
+      // Separate axis sliding resolution + floor-continuity guard (anti-fall & anti-clip)
       let nx = pose.x + vx;
       let nz = pose.z;
-      if (!collides(nx, nz, PLAYER_RADIUS, colliders)) {
+      const fX = floorZones.length ? sampleFloorY(nx, nz, curFloorY, floorZones) : 0;
+      if (fX !== null && !collides(nx, nz, PLAYER_RADIUS, colliders, fX)) {
         pose.x = nx;
+        curFloorY = fX;
       }
       nx = pose.x;
       nz = pose.z + vz;
-      if (!collides(nx, nz, PLAYER_RADIUS, colliders)) {
+      const fZ = floorZones.length ? sampleFloorY(nx, nz, curFloorY, floorZones) : 0;
+      if (fZ !== null && !collides(nx, nz, PLAYER_RADIUS, colliders, fZ)) {
         pose.z = nz;
+        curFloorY = fZ;
       }
 
       pose.x = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, pose.x));
@@ -271,7 +367,8 @@ export class PlayerController {
       this.stepAccum = 0;
     }
 
-    pose.y = EYE_HEIGHT;
+    const targetEye = curFloorY + EYE_HEIGHT;
+    pose.y += (targetEye - pose.y) * Math.min(1, dt * 16);
   }
 }
 
@@ -280,6 +377,7 @@ export function collides(
   z: number,
   radius: number,
   colliders: Collider[],
+  floorY = 0,
 ): boolean {
   if (
     x < WORLD_BOUNDS.minX ||
@@ -289,8 +387,12 @@ export function collides(
   ) {
     return true;
   }
+  const foot = floorY + 0.15;
+  const head = floorY + 1.75;
   for (const c of colliders) {
     if (!c.active) continue;
+    if (c.minY !== undefined && head < c.minY) continue;
+    if (c.maxY !== undefined && foot > c.maxY) continue;
     const cx = Math.max(c.minX, Math.min(x, c.maxX));
     const cz = Math.max(c.minZ, Math.min(z, c.maxZ));
     const dx = x - cx;

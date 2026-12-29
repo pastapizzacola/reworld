@@ -1,5 +1,14 @@
 import { GLYPH_ORDER, type GlyphId } from "./glyphs";
-import { LEGACY_V02_SAVE_KEY } from "./notesStore";
+import { LEGACY_V02_SAVE_KEY, LEGACY_V04_SAVE_KEY } from "./notesStore";
+import {
+  cloneObservatorySnapshot,
+  createInitialObservatorySnapshot,
+  OBSERVATORY_SLIDE_IDS,
+  type ItemLocation,
+  type ObservatorySnapshot,
+  type SlideId,
+  type SlideState,
+} from "./observatory/state";
 import {
   cloneSnapshot,
   createNewGameState,
@@ -12,9 +21,10 @@ import {
   type WorldSnapshot,
 } from "./state";
 
-/** Independent v0.4.0 save namespace — strictly isolated from reworld.v01* and read-only toward reworld.v02.save. */
-export const SAVE_KEY = "reworld.v04.save";
-export { LEGACY_V02_SAVE_KEY };
+/** Independent v0.4.5-proto save namespaces — strictly isolated from reworld.v01*, v02, and v04. */
+export const SAVE_KEY = "reworld.v045.save";
+export const QUICKTEST_SAVE_KEY = "reworld.v045.quicktest";
+export { LEGACY_V02_SAVE_KEY, LEGACY_V04_SAVE_KEY };
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -38,10 +48,116 @@ const VALID_ROOMS = new Set<RoomId>([
   "gallery",
   "scriptorium",
   "sanctum",
+  "corridor",
+  "courtyard",
+  "optics",
+  "sunken",
+  "echo",
   "court",
   "exposure",
   "well",
 ]);
+const VALID_SLIDE_LOCS = new Set<ItemLocation>([
+  "table",
+  "pocket",
+  "projector",
+  "alcove",
+  "hand",
+  "periscope",
+  "placed",
+]);
+
+function validateObservatory(raw: unknown): ObservatorySnapshot {
+  const base = createInitialObservatorySnapshot();
+  if (!raw || typeof raw !== "object") return base;
+  const o = raw as Record<string, unknown>;
+  const clamp01 = (v: unknown, fb: number) =>
+    isNum(v) ? Math.min(1, Math.max(0, v)) : fb;
+  const num = (v: unknown, fb: number) => (isNum(v) ? v : fb);
+
+  const slides = { ...base.slides };
+  const rawSlides = o.slides as Record<string, Record<string, unknown>> | undefined;
+  if (rawSlides && typeof rawSlides === "object") {
+    for (const id of OBSERVATORY_SLIDE_IDS) {
+      const rs = rawSlides[id];
+      if (!rs || typeof rs !== "object") continue;
+      const loc =
+        typeof rs.location === "string" && VALID_SLIDE_LOCS.has(rs.location as ItemLocation)
+          ? (rs.location as ItemLocation)
+          : base.slides[id].location;
+      slides[id] = {
+        id,
+        glyphId: base.slides[id].glyphId,
+        location: loc,
+        rotation: num(rs.rotation, base.slides[id].rotation),
+        flipped: typeof rs.flipped === "boolean" ? rs.flipped : base.slides[id].flipped,
+        px: num(rs.px, base.slides[id].px),
+        py: num(rs.py, base.slides[id].py),
+        pz: num(rs.pz, base.slides[id].pz),
+      } as SlideState;
+    }
+  }
+  const projId =
+    typeof o.projectorSlideId === "string" &&
+    OBSERVATORY_SLIDE_IDS.includes(o.projectorSlideId as SlideId)
+      ? (o.projectorSlideId as SlideId)
+      : null;
+  const wallOutcome =
+    o.wallOutcome === "sealed" || o.wallOutcome === "tuned" || o.wallOutcome === "near-miss"
+      ? o.wallOutcome
+      : "none";
+  const heldTool =
+    o.heldTool === "handMirror" || o.heldTool === "coupler" ? o.heldTool : null;
+  const hmLoc =
+    o.handMirrorLocation === "table" ||
+    o.handMirrorLocation === "hand" ||
+    o.handMirrorLocation === "periscope" ||
+    o.handMirrorLocation === "placed"
+      ? o.handMirrorLocation
+      : base.handMirrorLocation;
+  const cpLoc =
+    o.couplerLocation === "alcove" ||
+    o.couplerLocation === "hand" ||
+    o.couplerLocation === "placed"
+      ? o.couplerLocation
+      : base.couplerLocation;
+  const tuple3 = (v: unknown, fb: [number, number, number]): [number, number, number] =>
+    Array.isArray(v) && v.length === 3 && v.every(isNum) ? [v[0], v[1], v[2]] : fb;
+
+  return cloneObservatorySnapshot({
+    westDoorOpen: clamp01(o.westDoorOpen, base.westDoorOpen),
+    northLatchUnlocked: Boolean(o.northLatchUnlocked),
+    northDoorOpen: clamp01(o.northDoorOpen, base.northDoorOpen),
+    doorSequenceTriggered: Boolean(o.doorSequenceTriggered),
+    wallProgress: clamp01(o.wallProgress, base.wallProgress),
+    wallOutcome,
+    waterSoundPlayed: Boolean(o.waterSoundPlayed),
+    mainMirrorYaw: num(o.mainMirrorYaw, base.mainMirrorYaw),
+    mainMirrorPitch: num(o.mainMirrorPitch, base.mainMirrorPitch),
+    chairPos: clamp01(o.chairPos, base.chairPos),
+    seatedInChair: Boolean(o.seatedInChair),
+    blindsOpen: clamp01(o.blindsOpen, base.blindsOpen),
+    blindsLatched: typeof o.blindsLatched === "boolean" ? o.blindsLatched : base.blindsLatched,
+    slides,
+    projectorSlideId: projId,
+    smallMirrorYaw: num(o.smallMirrorYaw, base.smallMirrorYaw),
+    smallMirrorPitch: num(o.smallMirrorPitch, base.smallMirrorPitch),
+    northTunedNodeCreated: Boolean(o.northTunedNodeCreated),
+    holeLidOpen: clamp01(o.holeLidOpen, base.holeLidOpen),
+    heldTool,
+    handMirrorLocation: hmLoc,
+    handMirrorPos: tuple3(o.handMirrorPos, base.handMirrorPos),
+    couplerLocation: cpLoc,
+    couplerYaw: num(o.couplerYaw, base.couplerYaw),
+    couplerPos: tuple3(o.couplerPos, base.couplerPos),
+    rubbingTaken: Boolean(o.rubbingTaken),
+    armillaryOuterAngle: num(o.armillaryOuterAngle, base.armillaryOuterAngle),
+    armillaryLockImpulse: 0,
+    armillaryLastLockDir: 0,
+    courtyardNodeCreated: Boolean(o.courtyardNodeCreated),
+    beforeDoorNodeCreated: Boolean(o.beforeDoorNodeCreated),
+  });
+}
 const VALID_GLYPHS = new Set<string>(GLYPH_ORDER);
 const VALID_SIGNALS = new Set<string>(["sun", "shade", "echo", "water"]);
 const VALID_EDGES = new Set<string>(["rise", "fall"]);
@@ -134,6 +250,7 @@ function validateSnapshot(raw: unknown): WorldSnapshot | null {
     fHookCaught: Boolean(s.fHookCaught),
     fSolved: Boolean(s.fSolved),
     thirteenthOpened: Boolean(s.thirteenthOpened),
+    observatory: validateObservatory(s.observatory),
   });
 }
 
@@ -281,6 +398,7 @@ function parseSavedState(raw: string): LoadResult {
       ended: Boolean(parsed.ended),
       chapter1Ended: Boolean(parsed.chapter1Ended),
       movedOnce: Boolean(parsed.movedOnce),
+      isQuickTest: Boolean(parsed.isQuickTest),
     };
     return {
       ok: true,
@@ -301,11 +419,12 @@ export type LoadResult =
 export function saveGame(
   state: GameState,
   storage: StorageLike | null = getDefaultStorage(),
+  storageKey = SAVE_KEY,
 ): boolean {
   if (!storage) return false;
   try {
     const serialized = JSON.stringify(state);
-    storage.setItem(SAVE_KEY, serialized);
+    storage.setItem(storageKey, serialized);
     return true;
   } catch {
     // Quota fallback: strip thumbnails and retry once
@@ -314,7 +433,7 @@ export function saveGame(
         ...state,
         nodes: state.nodes.map((n) => ({ ...n, thumbnail: undefined })),
       };
-      storage.setItem(SAVE_KEY, JSON.stringify(lite));
+      storage.setItem(storageKey, JSON.stringify(lite));
       return true;
     } catch {
       return false;
@@ -324,38 +443,51 @@ export function saveGame(
 
 export function loadGame(
   storage: StorageLike | null = getDefaultStorage(),
+  storageKey = SAVE_KEY,
+  allowLegacyMigration = storageKey === SAVE_KEY,
 ): LoadResult {
   if (!storage) return { ok: true, state: null, hasSave: false };
   let raw: string | null = null;
   try {
-    raw = storage.getItem(SAVE_KEY);
+    raw = storage.getItem(storageKey);
   } catch {
     return { ok: false, reason: "無法讀取本機存檔空間。", hasSave: false as true };
   }
   if (raw) {
     return parseSavedState(raw);
   }
-  // Read-only fallback migration from legacy reworld.v02.save (NEVER mutates legacy save)
-  try {
-    const legacyRaw = storage.getItem(LEGACY_V02_SAVE_KEY);
-    if (legacyRaw) {
-      const migrated = parseSavedState(legacyRaw);
-      if (migrated.ok && migrated.state) {
-        return { ok: true, state: migrated.state, hasSave: true, migratedFromV02: true };
+  if (!allowLegacyMigration) {
+    return { ok: true, state: null, hasSave: false };
+  }
+  // Read-only fallback migration ONLY for formal save (never mutates v0.4.0 or v0.2.0 saves)
+  for (const legacyKey of [LEGACY_V04_SAVE_KEY, LEGACY_V02_SAVE_KEY]) {
+    try {
+      const legacyRaw = storage.getItem(legacyKey);
+      if (legacyRaw) {
+        const migrated = parseSavedState(legacyRaw);
+        if (migrated.ok && migrated.state) {
+          return {
+            ok: true,
+            state: migrated.state,
+            hasSave: true,
+            migratedFromV02: true,
+          };
+        }
       }
+    } catch {
+      // Ignore legacy read error
     }
-  } catch {
-    // Ignore legacy read error
   }
   return { ok: true, state: null, hasSave: false };
 }
 
 export function clearSave(
   storage: StorageLike | null = getDefaultStorage(),
+  storageKey = SAVE_KEY,
 ): void {
   if (!storage) return;
   try {
-    storage.removeItem(SAVE_KEY);
+    storage.removeItem(storageKey);
   } catch {
     // ignore storage errors
   }

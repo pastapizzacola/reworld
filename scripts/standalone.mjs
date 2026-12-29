@@ -1,8 +1,12 @@
-// Single-chunk offline HTML packager for RE:WORLD v0.2.0
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+// Single-chunk offline HTML packager for RE:WORLD v0.4.5-proto
+// Outputs two byte-for-byte identical offline bundles inside _release/ without touching v0.4.0 files.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const distDir = resolve("dist");
+const releaseDir = resolve("_release");
+mkdirSync(releaseDir, { recursive: true });
 const htmlPath = resolve(distDir, "index.html");
 if (!existsSync(htmlPath)) {
   throw new Error("dist/index.html not found. Run npm run build first.");
@@ -39,7 +43,15 @@ const out = html
   .replace(cssMatches[0][0], () => `<style>${cssCode}</style>`)
   .replace(scriptMatches[0][0], () => `<script type="module">${jsCode}</script>`);
 
-writeFileSync("REWORLD-v0.4.0.html", licenseNote + out, "utf8");
+const payload = Buffer.from(licenseNote + out, "utf8");
+const targets = [
+  resolve(releaseDir, "REWORLD-v0.4.5-proto.html"),
+  resolve(releaseDir, "v045.html"),
+];
+for (const fp of targets) {
+  writeFileSync(fp, payload);
+}
+const digest = createHash("sha256").update(payload).digest("hex");
 console.log(
-  `Packaged REWORLD-v0.4.0.html (${Math.round((licenseNote.length + out.length) / 1024)} KB)`,
+  `Packaged _release/REWORLD-v0.4.5-proto.html & _release/v045.html (${Math.round(payload.length / 1024)} KB, sha256=${digest})`,
 );

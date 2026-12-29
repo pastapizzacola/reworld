@@ -227,3 +227,187 @@ export function playAwakeningChord(): void {
     osc.stop(start + 2.9);
   });
 }
+
+// =========================================================================
+// RE:WORLD v0.4.5-proto — Observatory physical foley (no uniform win chimes)
+// =========================================================================
+
+export function playBronzeDetent(pitchOffset = 0): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(640 + pitchOffset, t);
+  osc.frequency.exponentialRampToValueAtTime(280 + pitchOffset * 0.5, t + 0.045);
+  g.gain.setValueAtTime(0.09, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.06);
+}
+
+export function playChairSlide(): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  const osc = c.createOscillator();
+  const filter = c.createBiquadFilter();
+  const g = c.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(98, t);
+  osc.frequency.linearRampToValueAtTime(84, t + 0.12);
+  filter.type = "bandpass";
+  filter.frequency.value = 260;
+  filter.Q.value = 1.8;
+  g.gain.setValueAtTime(0.045, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  osc.connect(filter);
+  filter.connect(g);
+  g.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.14);
+}
+
+export function playRopePull(): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(210, t);
+  osc.frequency.exponentialRampToValueAtTime(310, t + 0.06);
+  g.gain.setValueAtTime(0.04, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.09);
+}
+
+export function playGlassSlot(): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  [1180, 1740].forEach((hz, idx) => {
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(hz, t);
+    osc.frequency.exponentialRampToValueAtTime(hz * 0.96, t + 0.18);
+    g.gain.setValueAtTime(idx === 0 ? 0.07 : 0.03, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    osc.connect(g);
+    g.connect(masterGain!);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  });
+}
+
+export function playChainTension(): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  for (let i = 0; i < 4; i++) {
+    const st = t + i * 0.09;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(220 + i * 45, st);
+    osc.frequency.exponentialRampToValueAtTime(140, st + 0.07);
+    g.gain.setValueAtTime(0.032, st);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + 0.08);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(st);
+    osc.stop(st + 0.09);
+  }
+}
+
+export function playCounterweightDrop(): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(150, t);
+  osc.frequency.exponentialRampToValueAtTime(38, t + 0.65);
+  g.gain.setValueAtTime(0.16, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.76);
+}
+
+export function playHeavyWallGrind(): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  const osc = c.createOscillator();
+  const filter = c.createBiquadFilter();
+  const g = c.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(62, t);
+  osc.frequency.linearRampToValueAtTime(48, t + 1.4);
+  filter.type = "lowpass";
+  filter.frequency.value = 160;
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(0.12, t + 0.14);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.55);
+  osc.connect(filter);
+  filter.connect(g);
+  g.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 1.6);
+}
+
+export function playLockedMechanism(dir: -1 | 1): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = "triangle";
+  const f = dir > 0 ? 195 : 152;
+  osc.frequency.setValueAtTime(f, t);
+  osc.frequency.exponentialRampToValueAtTime(f * 0.62, t + 0.14);
+  g.gain.setValueAtTime(0.1, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.18);
+}
+
+export function playDistantWaterChannel(): void {
+  const c = ensureAudio();
+  if (!c || !masterGain || currentMuted) return;
+  const t = c.currentTime;
+  const bufLen = Math.floor(c.sampleRate * 2.2);
+  const buf = c.createBuffer(1, bufLen, c.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) {
+    data[i] = (Math.random() * 2 - 1) * 0.6;
+  }
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const filter = c.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(340, t);
+  filter.frequency.exponentialRampToValueAtTime(680, t + 1.4);
+  filter.Q.value = 1.6;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(0.11, t + 0.55);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2.15);
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(masterGain);
+  src.start(t);
+  src.stop(t + 2.2);
+}

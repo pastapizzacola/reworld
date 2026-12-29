@@ -299,7 +299,7 @@ export function openE0SideDoor(
     changed: true,
     solvedNow: true,
     nodeCreated: null,
-    toast: "銀枝根影接縫開啟 · 可步入西側「無聲觀測庭」",
+    toast: "銀枝根影接縫開啟 · 可步入西側石廊",
   };
 }
 

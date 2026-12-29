@@ -1,0 +1,40 @@
+﻿▶ Ancient Glyph Mirror Pairs
+  ✔ defines 8 glyphs in 4 involutive mirror pairs (0.693ms)
+✔ Ancient Glyph Mirror Pairs (1.7962ms)
+▶ Complete Mainline Puzzle Flow & Rewind Semantics
+  ✔ solves P1..P5 in order, preserves knowledge on rewind, and safely returns to furthest (1.9929ms)
+  ✔ isolates save key from reworld.v01* and preserves corrupted data safely (1.5033ms)
+  ✔ loads v0.2.0 saves seamlessly with default touchMode & quality and round-trips v0.2.1 settings (1.0917ms)
+✔ Complete Mainline Puzzle Flow & Rewind Semantics (5.008ms)
+▶ Fullscreen API Helper & iOS Fallback
+  ✔ enters/exits standard fullscreen and silently tolerates rejected orientation lock (1.1329ms)
+  ✔ supports webkit prefix fallback cleanly (0.3843ms)
+  ✔ returns iosFallback without throwing when Fullscreen API is unavailable (0.2369ms)
+✔ Fullscreen API Helper & iOS Fallback (2.0852ms)
+▶ Branch Script (枝刻文) Integrity
+  ✔ matches 35 roots, 24 ordered compounds, legacy 8 indices, and symmetric pairs (0.4351ms)
+✔ Branch Script (枝刻文) Integrity (0.6209ms)
+▶ Chapter 1《第十三道影子》Causal Verification & E0 Guard
+  ✔ matches verify.py 4-beat truth table with unique solutions 影止 (K) and 水止 (F) (0.526ms)
+  ✔ blocks E0 side door when rewound to n0 even after ending is globally reached (0.6614ms)
+  ✔ completes full Chapter 1 P1..P7 -> 第十三格 with zero notes, dedup, diff, and both run orders (1.3884ms)
+✔ Chapter 1《第十三道影子》Causal Verification & E0 Guard (2.7873ms)
+▶ Independent Linked Notes Store & Non-Truncating Legacy Migration
+  ✔ migrates >4500 char reworld.v02.save playerNotes without truncation or duplicate import (1.2455ms)
+  ✔ handles wikilinks, dedup, backlinks, exact rename, mutual links, export/import copy, and invalid JSON (1.6851ms)
+✔ Independent Linked Notes Store & Non-Truncating Legacy Migration (3.0923ms)
+▶ v0.4.5-proto Save & Quick-Test Namespace Isolation
+  ✔ keeps formal, quicktest, v0.4, and v0.2 keys strictly isolated (0.6502ms)
+✔ v0.4.5-proto Save & Quick-Test Namespace Isolation (0.7485ms)
+▶ v0.4.5-proto Continuous Optics & 12 Behaviors
+  ✔ computes continuous mirror sweep, blinds extinction, chair/slide projections, flip/rotate, wrong slides & coupler (1.6947ms)
+  ✔ supports State A / B / 15-degree near-miss / first-try zero-prerequisite State C & hybrid damping (1.0671ms)
+✔ v0.4.5-proto Continuous Optics & 12 Behaviors (2.901ms)
+ℹ tests 16
+ℹ suites 8
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 311.8995

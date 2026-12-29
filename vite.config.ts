@@ -16,7 +16,7 @@ export default defineConfig({
         assetFileNames: "assets/[name].[ext]",
       },
     },
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 1400,
   },
   server: {
     host: "127.0.0.1",

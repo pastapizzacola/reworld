@@ -1,10 +1,20 @@
 import { GLYPH_ORDER, type GlyphId } from "./glyphs";
+import {
+  cloneObservatorySnapshot,
+  createInitialObservatorySnapshot,
+  type ObservatorySnapshot,
+} from "./observatory/state";
 
 export type RoomId =
   | "forecourt"
   | "gallery"
   | "scriptorium"
   | "sanctum"
+  | "corridor"
+  | "courtyard"
+  | "optics"
+  | "sunken"
+  | "echo"
   | "court"
   | "exposure"
   | "well";
@@ -23,6 +33,11 @@ export const ROOM_LABELS: Record<RoomId, string> = {
   gallery: "鏡影迴廊",
   scriptorium: "星環書庫",
   sanctum: "銀樹聖壇",
+  corridor: "石廊通道",
+  courtyard: "中央觀測庭",
+  optics: "光學研究室",
+  sunken: "西側水池",
+  echo: "回音長廊",
   court: "無聲觀測庭",
   exposure: "曝光室",
   well: "下層浮井",
@@ -92,6 +107,8 @@ export interface WorldSnapshot {
   fHookCaught: boolean;
   fSolved: boolean;
   thirteenthOpened: boolean;
+  /** RE:WORLD v0.4.5-proto《光與影的觀測庭》complete physical state */
+  observatory: ObservatorySnapshot;
 }
 
 export interface TimelineNode {
@@ -176,6 +193,8 @@ export interface GameState {
   chapter1Ended: boolean;
   /** Onboarding tracker so one-line hint hides naturally after first movement. */
   movedOnce: boolean;
+  /** True when running inside the isolated quick-test namespace (`reworld.v045.quicktest`). */
+  isQuickTest?: boolean;
 }
 
 export function cloneSnapshot(snap: WorldSnapshot): WorldSnapshot {
@@ -224,6 +243,9 @@ export function cloneSnapshot(snap: WorldSnapshot): WorldSnapshot {
     fHookCaught: Boolean(snap.fHookCaught),
     fSolved: Boolean(snap.fSolved),
     thirteenthOpened: Boolean(snap.thirteenthOpened),
+    observatory: snap.observatory
+      ? cloneObservatorySnapshot(snap.observatory)
+      : createInitialObservatorySnapshot(),
   };
 }
 
@@ -269,6 +291,7 @@ export function createInitialSnapshot(): WorldSnapshot {
     fHookCaught: false,
     fSolved: false,
     thirteenthOpened: false,
+    observatory: createInitialObservatorySnapshot(),
   };
 }
 
@@ -357,6 +380,15 @@ export function createNewGameState(now = Date.now()): GameState {
 }
 
 export function detectRoomId(x: number, z: number): RoomId {
+  // v0.4.5-proto Observatory zone (south of z = -26.5, strictly separated from Rooms 1–4)
+  if (z <= -26.5) {
+    if (z >= -32.2 && x >= -32.0 && x <= -10.0) return "corridor";
+    if (z <= -54.0) return "echo";
+    if (x >= -17.2) return "optics";
+    if (x <= -36.5) return "sunken";
+    return "courtyard";
+  }
+  if (x < -10.2 && z <= -17.0 && z >= -26.5) return "corridor";
   if (z >= 2.0) return "forecourt";
   if (z <= -12.0) {
     if (x < -24.0) {
@@ -371,18 +403,29 @@ export function detectRoomId(x: number, z: number): RoomId {
 
 export function getSafeSpawnForRoom(roomId: RoomId): {
   x: number;
+  y?: number;
   z: number;
   yaw: number;
 } {
   switch (roomId) {
     case "forecourt":
-      return { x: 0, z: 13.4, yaw: 0 };
+      return { x: 0, y: 0, z: 13.4, yaw: 0 };
     case "gallery":
-      return { x: 0, z: -0.4, yaw: 0 };
+      return { x: 0, y: 0, z: -0.4, yaw: 0 };
     case "scriptorium":
-      return { x: -13.2, z: -5.0, yaw: Math.PI / 2 };
+      return { x: -13.2, y: 0, z: -5.0, yaw: Math.PI / 2 };
     case "sanctum":
-      return { x: 0, z: -14.2, yaw: 0 };
+      return { x: 0, y: 0, z: -14.2, yaw: 0 };
+    case "corridor":
+      return { x: -28.0, y: 2.0, z: -31.8, yaw: 0 };
+    case "courtyard":
+      return { x: -28.0, y: 2.0, z: -32.6, yaw: 0 };
+    case "optics":
+      return { x: -14.4, y: 4.0, z: -46.0, yaw: -Math.PI / 2 };
+    case "sunken":
+      return { x: -37.2, y: -3.0, z: -46.0, yaw: Math.PI / 2 };
+    case "echo":
+      return { x: -28.0, y: 0.0, z: -57.5, yaw: 0 };
     case "court":
       return { x: -12.2, z: -19.2, yaw: Math.PI / 2 };
     case "exposure":

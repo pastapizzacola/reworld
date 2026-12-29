@@ -2,10 +2,19 @@
 import * as THREE from "three";
 import {
   playAwakeningChord,
+  playBronzeDetent,
+  playChainTension,
+  playChairSlide,
   playChime,
   playClick,
+  playCounterweightDrop,
+  playDistantWaterChannel,
   playFootstep,
+  playGlassSlot,
+  playHeavyWallGrind,
+  playLockedMechanism,
   playRewindPulse,
+  playRopePull,
   playSilverSightToggle,
   playStoneSlide,
   setAudioSettings,
@@ -36,8 +45,38 @@ import { JournalView } from "./journal";
 import {
   loadNotesStore,
   migrateLegacyV02Notes,
+  NOTES_KEY,
+  QUICKTEST_NOTES_KEY,
   saveNotesStore,
 } from "./notesStore";
+import { buildObservatoryArchitecture } from "./observatory/architecture";
+import { OBS } from "./observatory/coords";
+import {
+  applyObservatoryDrag,
+  finalizeWallSequence,
+  flipSlide,
+  GRAB_HINTS,
+  insertSlideIntoProjector,
+  pickupSlide,
+  pickupTool,
+  placeHeldTool,
+  rotateSlide,
+  slideIdFromInteractable,
+  triggerIrreversibleDoorSequence,
+} from "./observatory/interaction";
+import {
+  buildObservatoryMechanisms,
+  type ObservatoryInteractable,
+  type ObservatoryInteractId,
+} from "./observatory/mechanisms";
+import { evaluateOptics, type OpticalEvaluation } from "./observatory/optics";
+import {
+  addObservatoryNode,
+  createQuickTestGameState,
+  getChairRailZ,
+  OBSERVATORY_SLIDE_IDS,
+  type SlideId,
+} from "./observatory/state";
 import { PlayerController, isTypingInField } from "./player";
 import {
   activateAstrolabe,
@@ -53,7 +92,7 @@ import {
   setPrismShutter,
   setSundialAngle,
 } from "./puzzles";
-import { clearSave, loadGame, saveGame } from "./save";
+import { clearSave, loadGame, QUICKTEST_SAVE_KEY, SAVE_KEY, saveGame } from "./save";
 import { buildArchitecture } from "./scene/architecture";
 import {
   buildMechanisms,
@@ -85,17 +124,23 @@ const tex = createTextures();
 const env = createSceneEnv(canvas);
 const arch = buildArchitecture(env.scene, tex);
 const mechs = buildMechanisms(env.scene, tex, arch.colliders);
+const obsArch = buildObservatoryArchitecture(env.scene, tex, arch.colliders);
+const obsMechs = buildObservatoryMechanisms(env.scene, tex, arch.colliders);
 
-const loaded = loadGame();
+let activeSaveKey = SAVE_KEY;
+let activeNotesKey = NOTES_KEY;
+
+const loaded = loadGame(undefined, SAVE_KEY, true);
+const quickLoaded = loadGame(undefined, QUICKTEST_SAVE_KEY, false);
+let hasQuickTestSave = quickLoaded.ok && quickLoaded.hasSave && quickLoaded.state !== null;
 let saveWarning = !loaded.ok ? loaded.reason : "";
 let hasExistingSave = loaded.ok && loaded.hasSave && loaded.state !== null;
 let state: GameState =
   loaded.ok && loaded.state ? loaded.state : createNewGameState();
 
-// Independent multi-page linked notes store (reworld.v04.notes)
-const notesLoaded = loadNotesStore();
-const notesData = notesLoaded.data;
-migrateLegacyV02Notes(notesData);
+// Independent multi-page linked notes store (reworld.v045.notes or reworld.v045.quicktest.notes)
+let notesData = loadNotesStore(undefined, activeNotesKey).data;
+migrateLegacyV02Notes(notesData, undefined, Date.now(), activeNotesKey);
 
 // Chapter 1 UI transient selection state (does not mutate game progress until player confirms)
 let kUiSignal: GateSignal = state.world.kSignal;
@@ -111,6 +156,15 @@ let mode: GameMode = "title";
 let silverSight = false;
 let silverBlend = 0;
 let hovered: InteractableDef | null = null;
+let hoveredObs: ObservatoryInteractable | null = null;
+let grabbingObsId: ObservatoryInteractId | null = null;
+let grabDragPointerId: number | null = null;
+let grabDragLastX = 0;
+let grabDragLastY = 0;
+let grabDragActive = false;
+let obsSeqTimer = 0;
+let obsWaterDelayTimer = 0;
+let lastOptics: OpticalEvaluation = evaluateOptics(state.world.observatory);
 let inspected: InteractableDef | null = null;
 let inspectZoomOffset = 0;
 let selectedAstrolabeRing: 0 | 1 | 2 = 0;
@@ -126,6 +180,9 @@ let iosHintVisible = false;
 let readonlySave = !loaded.ok;
 let autoSaveTimer = 0;
 let mountedHudTouch: boolean | null = null;
+let obsFpsFrames = 0;
+let obsFpsAccum = 0;
+let measuredFps = 0;
 
 const worldTreeView = new WorldTreeView();
 const journalView = new JournalView();
@@ -148,7 +205,7 @@ const pose = {
 
 function syncPoseFromState(): void {
   pose.x = state.world.x;
-  pose.y = 1.65;
+  pose.y = (state.world.y ?? 0) + 1.65;
   pose.z = state.world.z;
   pose.yaw = state.world.yaw;
   pose.pitch = state.world.pitch;
@@ -156,7 +213,7 @@ function syncPoseFromState(): void {
 
 function syncStateFromPose(): void {
   state.world.x = pose.x;
-  state.world.y = 0;
+  state.world.y = Math.max(-12, pose.y - 1.65);
   state.world.z = pose.z;
   state.world.yaw = pose.yaw;
   state.world.pitch = pose.pitch;
@@ -166,7 +223,7 @@ function syncStateFromPose(): void {
 function persist(): void {
   if (readonlySave) return;
   syncStateFromPose();
-  saveGame(state);
+  saveGame(state, undefined, activeSaveKey);
 }
 
 function showToast(msg: string, duration = 3.2): void {
@@ -178,7 +235,7 @@ function showToast(msg: string, duration = 3.2): void {
 const player = new PlayerController(
   stage,
   canvas,
-  () => mode === "explore",
+  () => mode === "explore" && !grabbingObsId && !state.world.observatory.seatedInChair,
   () => state.settings.sensitivity,
   () => playFootstep(),
   () => {
@@ -193,7 +250,11 @@ setAudioSettings(state.settings.volume, state.settings.muted);
 applyRuntimeQuality();
 
 const touchCtrl = new TouchController({
-  isActive: () => mode === "explore" && isTouchUIActive(),
+  isActive: () =>
+    mode === "explore" &&
+    isTouchUIActive() &&
+    !grabbingObsId &&
+    !state.world.observatory.seatedInChair,
   getSensitivity: () => state.settings.sensitivity,
   onMove: (forward, strafe, sprint) => {
     player.setVirtualMove(forward, strafe, sprint);
@@ -265,11 +326,16 @@ function setMode(next: GameMode): void {
 
 function startNewGame(): void {
   unlockAudio();
-  clearSave();
+  activeSaveKey = SAVE_KEY;
+  activeNotesKey = NOTES_KEY;
+  clearSave(undefined, SAVE_KEY);
   readonlySave = false;
   saveWarning = "";
   hasExistingSave = false;
+  grabbingObsId = null;
   state = createNewGameState();
+  notesData = loadNotesStore(undefined, activeNotesKey).data;
+  migrateLegacyV02Notes(notesData, undefined, Date.now(), activeNotesKey);
   silverSight = false;
   silverBlend = 0;
   inspected = null;
@@ -282,9 +348,48 @@ function startNewGame(): void {
 
 function continueGame(): void {
   unlockAudio();
+  activeSaveKey = SAVE_KEY;
+  activeNotesKey = NOTES_KEY;
+  const fresh = loadGame(undefined, SAVE_KEY, true);
+  if (fresh.ok && fresh.state) state = fresh.state;
+  notesData = loadNotesStore(undefined, activeNotesKey).data;
+  grabbingObsId = null;
   syncPoseFromState();
   setAudioSettings(state.settings.volume, state.settings.muted);
   setMode("explore");
+}
+
+function startQuickTest(reset = false): void {
+  unlockAudio();
+  activeSaveKey = QUICKTEST_SAVE_KEY;
+  activeNotesKey = QUICKTEST_NOTES_KEY;
+  readonlySave = false;
+  saveWarning = "";
+  grabbingObsId = null;
+  inspected = null;
+  if (reset) {
+    clearSave(undefined, QUICKTEST_SAVE_KEY);
+    state = createQuickTestGameState();
+    saveGame(state, undefined, QUICKTEST_SAVE_KEY);
+    hasQuickTestSave = true;
+  } else {
+    const qt = loadGame(undefined, QUICKTEST_SAVE_KEY, false);
+    if (qt.ok && qt.state) {
+      state = qt.state;
+    } else {
+      state = createQuickTestGameState();
+      saveGame(state, undefined, QUICKTEST_SAVE_KEY);
+      hasQuickTestSave = true;
+    }
+  }
+  notesData = loadNotesStore(undefined, activeNotesKey).data;
+  silverSight = false;
+  silverBlend = 0;
+  worldTreeView.resetSelection();
+  syncPoseFromState();
+  setAudioSettings(state.settings.volume, state.settings.muted);
+  setMode("explore");
+  showToast("觀測庭原型測試（獨立存檔）· 可推開眼前西牆接縫", 4.0);
 }
 
 function toggleSilverSight(): void {
@@ -524,7 +629,17 @@ window.addEventListener("keydown", (e) => {
 
   if (e.code === "Escape") {
     e.preventDefault();
-    if (mode === "inspect") exitInspect();
+    if (grabbingObsId) {
+      grabbingObsId = null;
+      grabDragActive = false;
+      persist();
+      renderHUD();
+    } else if (state.world.observatory.seatedInChair) {
+      state.world.observatory.seatedInChair = false;
+      pose.x = OBS.CHAIR_RAIL_X + 0.8;
+      pose.y = OBS.OPT_FLOOR_Y + 1.65;
+      renderHUD();
+    } else if (mode === "inspect") exitInspect();
     else if (mode === "tree" || mode === "journal" || mode === "menu") setMode("explore");
     else if (mode === "explore") setMode("menu");
     else if (mode === "ending") setMode("explore");
@@ -563,17 +678,118 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if (e.code === "KeyE" && mode === "explore" && hovered) {
-    e.preventDefault();
-    enterInspect(hovered);
+  if (e.code === "KeyE" && mode === "explore") {
+    if (hoveredObs) {
+      e.preventDefault();
+      interactObservatory(hoveredObs);
+      return;
+    }
+    if (hovered) {
+      e.preventDefault();
+      enterInspect(hovered);
+      return;
+    }
+  }
+
+  if (e.code === "KeyQ" && mode === "explore") {
+    const obs = state.world.observatory;
+    if (obs.projectorSlideId) {
+      e.preventDefault();
+      flipSlide(state, obs.projectorSlideId);
+      playGlassSlot();
+      persist();
+      renderHUD();
+    }
   }
 });
+
+const obsDragHooks = {
+  onBronzeDetent: (p = 0) => playBronzeDetent(p),
+  onChairSlide: () => playChairSlide(),
+  onRopePull: () => playRopePull(),
+  onGlassSlot: () => playGlassSlot(),
+  onLocked: (dir: -1 | 1) => playLockedMechanism(dir),
+  onChainSequenceStart: () => {
+    obsSeqTimer = 0.01;
+    playChainTension();
+    setTimeout(() => playCounterweightDrop(), 520);
+    setTimeout(() => playHeavyWallGrind(), 980);
+  },
+  onCaptureThumb: () => env.captureThumbnail(),
+  onToast: (msg: string, dur = 3.2) => showToast(msg, dur),
+};
+
+function interactObservatory(target: ObservatoryInteractable): void {
+  unlockAudio();
+  const obs = state.world.observatory;
+  const sid = slideIdFromInteractable(target.id);
+  if (sid) {
+    pickupSlide(state, sid);
+    playGlassSlot();
+    showToast("已收起刻片（靠近投影架按 E 插入）");
+    persist();
+    renderHUD();
+    return;
+  }
+  if (target.id === "obs-rubbing") {
+    obs.rubbingTaken = true;
+    playGlassSlot();
+    showToast("已收起臨摹拓本");
+    persist();
+    renderHUD();
+    return;
+  }
+  if (target.id === "obs-hand-mirror") {
+    pickupTool(state, "handMirror");
+    playGlassSlot();
+    showToast("已拿起手持鏡");
+    persist();
+    renderHUD();
+    return;
+  }
+  if (target.id === "obs-coupler") {
+    pickupTool(state, "coupler");
+    playBronzeDetent(100);
+    showToast("已拿起青銅導光接頭");
+    persist();
+    renderHUD();
+    return;
+  }
+  if (target.id === "obs-north-latch") {
+    obs.northLatchUnlocked = true;
+    obs.northDoorOpen = obs.northDoorOpen > 0.5 ? 0 : 1;
+    playStoneSlide();
+    showToast(obs.northDoorOpen > 0.5 ? "北側門閂已開" : "北側維修門已合");
+    persist();
+    renderHUD();
+    return;
+  }
+  if (target.id === "obs-mural") {
+    showToast("壁畫《觀測者的合影》", 2.8);
+    return;
+  }
+  if (target.id === "obs-armillary-lens") {
+    pose.pitch = 0.72;
+    showToast("透過透鏡仰望高空", 2.6);
+    return;
+  }
+  // Direct grab mode for continuous physical mechanisms!
+  if (grabbingObsId === target.id) {
+    grabbingObsId = null;
+    persist();
+    renderHUD();
+    return;
+  }
+  grabbingObsId = target.id;
+  player.releasePointerLock();
+  renderHUD();
+}
 
 // Clicking canvas in explore mode: interact if hovering close OR request Pointer Lock (desktop mouse only)
 canvas.addEventListener("click", (e) => {
   if (e.button !== 0 || isTouchUIActive()) return;
   unlockAudio();
-  if (mode !== "explore") return;
+  if (mode !== "explore" || grabbingObsId) return;
   if (hovered && !player.pointerLocked) {
     player.requestPointerLockSafe();
   } else if (hovered && player.pointerLocked) {
@@ -583,8 +799,23 @@ canvas.addEventListener("click", (e) => {
   }
 });
 
-// Direct drag manipulation in Inspection Mode (Pointer Events: mouse + touch!)
+// Direct drag manipulation in Observatory Grab Mode OR Inspection Mode (mouse + touch!)
 canvas.addEventListener("pointerdown", (e) => {
+  if (mode === "explore" && grabbingObsId) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    unlockAudio();
+    grabDragActive = true;
+    grabDragPointerId = e.pointerId;
+    grabDragLastX = e.clientX;
+    grabDragLastY = e.clientY;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    return;
+  }
   if (mode !== "inspect" || !inspected) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
   e.preventDefault();
@@ -600,6 +831,16 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 window.addEventListener("pointermove", (e) => {
+  if (grabDragActive && grabbingObsId && mode === "explore") {
+    if (grabDragPointerId !== null && e.pointerId !== grabDragPointerId) return;
+    e.preventDefault();
+    const dx = e.clientX - grabDragLastX;
+    const dy = e.clientY - grabDragLastY;
+    grabDragLastX = e.clientX;
+    grabDragLastY = e.clientY;
+    applyObservatoryDrag(grabbingObsId, dx, dy, state, obsDragHooks);
+    return;
+  }
   if (!inspectDragActive || mode !== "inspect" || !inspected) return;
   if (inspectPointerId !== null && e.pointerId !== inspectPointerId) return;
   const dx = e.clientX - inspectDragX;
@@ -615,6 +856,11 @@ window.addEventListener("pointermove", (e) => {
 });
 
 const endInspectDrag = (e: PointerEvent) => {
+  if (grabDragPointerId !== null && e.pointerId === grabDragPointerId) {
+    grabDragActive = false;
+    grabDragPointerId = null;
+    persist();
+  }
   if (inspectPointerId !== null && e.pointerId !== inspectPointerId) return;
   inspectDragActive = false;
   inspectPointerId = null;
@@ -641,19 +887,68 @@ function renderHUD(): void {
   const fsActive = isFullscreenActive();
   const fsLabel = fsActive ? "退出全螢幕" : "全螢幕";
   const showOrient = isPortraitPhone() && !orientDismissed;
+  const obs = state.world.observatory;
+  const activePromptItem = hoveredObs ?? hovered;
+
+  // Compact physical grab overlay (ZERO answer/angle/direction button windows!)
+  const grabHintObj = grabbingObsId ? GRAB_HINTS[grabbingObsId] : undefined;
+  const grabHintText = grabHintObj ? (touchOn ? grabHintObj.touch : grabHintObj.desktop) : "";
+  const pocketSlides = OBSERVATORY_SLIDE_IDS.filter((sid) => obs.slides[sid].location === "pocket");
+
+  let grabActionsHtml = "";
+  if (grabbingObsId) {
+    if (grabbingObsId === "obs-chair") {
+      grabActionsHtml += `<button class="btn-ghost" data-obs-act="sit-toggle">${obs.seatedInChair ? "起身" : "坐下觀察"}</button>`;
+    } else if (grabbingObsId === "obs-blinds") {
+      grabActionsHtml += `<button class="btn-ghost" data-obs-act="blinds-latch">${obs.blindsLatched ? "鬆開繩扣" : "扣住繩扣"}</button>`;
+    } else if (grabbingObsId === "obs-projector") {
+      if (obs.projectorSlideId) {
+        grabActionsHtml += `<button class="btn-ghost" data-obs-act="slide-rot">旋轉 90°</button>`;
+        grabActionsHtml += `<button class="btn-ghost" data-obs-act="slide-flip">翻面</button>`;
+        grabActionsHtml += `<button class="btn-ghost" data-obs-act="slide-eject">拔出</button>`;
+      }
+      for (const ps of pocketSlides) {
+        grabActionsHtml += `<button class="btn-ghost" data-obs-insert="${ps}">插入刻片（${ps === "print" ? "六" : ps === "sun" ? "一" : ps === "water" ? "四" : ps === "gate" ? "五" : "八"}）</button>`;
+      }
+    } else if (grabbingObsId === "obs-hole-lid" && obs.heldTool === "handMirror") {
+      grabActionsHtml += `<button class="btn-ghost" data-obs-act="insert-periscope">插入手持鏡</button>`;
+    }
+    grabActionsHtml += `<button class="btn-primary" data-obs-act="release">放手</button>`;
+  } else if (obs.seatedInChair) {
+    grabActionsHtml += `<button class="btn-primary" data-obs-act="sit-toggle">起身</button>`;
+  }
+
+  const heldChipHtml =
+    obs.heldTool || pocketSlides.length || obs.rubbingTaken
+      ? `<div class="obs-held-chip">
+          ${obs.heldTool ? `<span>手持：${obs.heldTool === "handMirror" ? "手持鏡" : "導光接頭"}</span><button class="chip-btn" data-obs-act="place-tool">放置</button>` : ""}
+          ${obs.heldTool === "coupler" ? `<button class="chip-btn" data-obs-act="rot-coupler">轉</button>` : ""}
+          ${pocketSlides.length ? `<span>刻片×${pocketSlides.length}</span>` : ""}
+          ${obs.rubbingTaken ? `<span>拓本</span>` : ""}
+        </div>`
+      : "";
+
+  const grabBarHtml =
+    grabbingObsId || obs.seatedInChair
+      ? `<div class="obs-grab-bar">${grabHintText ? `<span class="obs-grab-hint">${grabHintText}</span>` : ""}<div class="obs-grab-btns">${grabActionsHtml}</div></div>`
+      : "";
 
   // Keep touch DOM mounted during active multi-touch drags so pointer capture never breaks!
   const canPatchInPlace =
-    touchOn && mountedHudTouch === true && Boolean(uiRoot.querySelector("#touch-pad"));
+    touchOn &&
+    !grabbingObsId &&
+    !obs.seatedInChair &&
+    mountedHudTouch === true &&
+    Boolean(uiRoot.querySelector("#touch-pad"));
 
   const promptHtml =
-    hovered && !touchOn
-      ? `<div class="hud-prompt"><kbd>E</kbd>${hovered.label}</div>`
+    activePromptItem && !touchOn && !grabbingObsId && !obs.seatedInChair
+      ? `<div class="hud-prompt"><kbd>E</kbd>${activePromptItem.label}</div>`
       : "";
   const toastHtml =
     toastTimer > 0 && toastText ? `<div class="hud-toast">${toastText}</div>` : "";
   const onboardHtml =
-    !touchOn && !state.movedOnce && !hovered
+    !touchOn && !state.movedOnce && !activePromptItem
       ? `<div class="hud-onboard">WASD 移動 · 滑鼠或右鍵拖曳轉視角 · E 互動</div>`
       : "";
   const silverTagHtml =
@@ -669,6 +964,93 @@ function renderHUD(): void {
     ? `<div class="ios-fs-banner" role="status"><span>${IOS_FULLSCREEN_HINT}</span><button class="orient-close" data-ios-hint-close="1" aria-label="關閉提示">✕</button></div>`
     : "";
 
+  const bindObsHudActions = () => {
+    uiRoot.querySelector("[data-obs-act='release']")?.addEventListener("click", () => {
+      grabbingObsId = null;
+      grabDragActive = false;
+      persist();
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-obs-act='sit-toggle']")?.addEventListener("click", () => {
+      obs.seatedInChair = !obs.seatedInChair;
+      if (obs.seatedInChair) {
+        grabbingObsId = null;
+        pose.x = OBS.CHAIR_RAIL_X;
+        pose.y = OBS.OPT_FLOOR_Y + 1.28;
+        pose.z = getChairRailZ(obs.chairPos);
+        // Face straight through the dual NW bronze sighting rings out toward the White Tower!
+        pose.yaw = Math.PI / 2 - 0.34;
+        pose.pitch = 0.08;
+      } else {
+        pose.x = OBS.CHAIR_RAIL_X + 0.85;
+        pose.y = OBS.OPT_FLOOR_Y + 1.65;
+      }
+      persist();
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-obs-act='blinds-latch']")?.addEventListener("click", () => {
+      obs.blindsLatched = !obs.blindsLatched;
+      playRopePull();
+      persist();
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-obs-act='slide-rot']")?.addEventListener("click", () => {
+      if (obs.projectorSlideId) {
+        rotateSlide(state, obs.projectorSlideId, 1);
+        playGlassSlot();
+        persist();
+        renderHUD();
+      }
+    });
+    uiRoot.querySelector("[data-obs-act='slide-flip']")?.addEventListener("click", () => {
+      if (obs.projectorSlideId) {
+        flipSlide(state, obs.projectorSlideId);
+        playGlassSlot();
+        persist();
+        renderHUD();
+      }
+    });
+    uiRoot.querySelector("[data-obs-act='slide-eject']")?.addEventListener("click", () => {
+      if (obs.projectorSlideId) {
+        pickupSlide(state, obs.projectorSlideId);
+        playGlassSlot();
+        persist();
+        renderHUD();
+      }
+    });
+    uiRoot.querySelectorAll<HTMLButtonElement>("[data-obs-insert]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sid = btn.getAttribute("data-obs-insert") as SlideId;
+        insertSlideIntoProjector(state, sid);
+        playGlassSlot();
+        persist();
+        renderHUD();
+      });
+    });
+    uiRoot.querySelector("[data-obs-act='insert-periscope']")?.addEventListener("click", () => {
+      obs.handMirrorLocation = "periscope";
+      obs.heldTool = null;
+      playBronzeDetent(200);
+      showToast("手持鏡已插入潛望槽", 2.8);
+      persist();
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-obs-act='place-tool']")?.addEventListener("click", () => {
+      const fx = pose.x - Math.sin(pose.yaw) * 1.1;
+      const fz = pose.z - Math.cos(pose.yaw) * 1.1;
+      const floorY = Math.max(-3.0, pose.y - 1.65);
+      placeHeldTool(state, fx, floorY, fz);
+      playGlassSlot();
+      persist();
+      renderHUD();
+    });
+    uiRoot.querySelector("[data-obs-act='rot-coupler']")?.addEventListener("click", () => {
+      obs.couplerYaw = (obs.couplerYaw + 30) % 360;
+      playBronzeDetent(90);
+      persist();
+    });
+  };
+
   const bindBanners = () => {
     uiRoot.querySelector("[data-orient-dismiss]")?.addEventListener("click", () => {
       orientDismissed = true;
@@ -681,19 +1063,24 @@ function renderHUD(): void {
   };
 
   if (canPatchInPlace) {
-    uiRoot.querySelector(".hud-reticle")?.classList.toggle("is-hover", Boolean(hovered));
+    uiRoot.querySelector(".hud-reticle")?.classList.toggle("is-hover", Boolean(activePromptItem));
     const toastSlot = uiRoot.querySelector("#hud-toast-slot");
     if (toastSlot) toastSlot.innerHTML = toastHtml;
     const orientSlot = uiRoot.querySelector("#hud-orient-slot");
     if (orientSlot) orientSlot.innerHTML = orientHtml;
     const iosSlot = uiRoot.querySelector("#hud-ios-slot");
     if (iosSlot) iosSlot.innerHTML = iosHintHtml;
+    const heldSlot = uiRoot.querySelector("#hud-held-slot");
+    if (heldSlot) heldSlot.innerHTML = heldChipHtml;
     bindBanners();
+    bindObsHudActions();
     const interactBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='interact']");
     if (interactBtn) {
-      interactBtn.classList.toggle("is-ready", Boolean(hovered));
-      interactBtn.textContent = hovered ? hovered.label.replace(/^檢視|^閱讀|^操作/, "互動 ") : "互動";
-      interactBtn.disabled = !hovered;
+      interactBtn.classList.toggle("is-ready", Boolean(activePromptItem));
+      interactBtn.textContent = activePromptItem
+        ? activePromptItem.label.replace(/^檢視|^閱讀|^操作|^抓住|^拿起|^推拉或坐上/, "互動 ")
+        : "互動";
+      interactBtn.disabled = !activePromptItem;
     }
     const silverBtn = uiRoot.querySelector<HTMLButtonElement>("[data-touch='silver']");
     if (silverBtn) {
@@ -717,59 +1104,69 @@ function renderHUD(): void {
   if (!touchOn) {
     touchCtrl.detach();
     uiRoot.innerHTML = `
-      <div class="hud-reticle ${hovered ? "is-hover" : ""}"></div>
+      <div class="hud-reticle ${activePromptItem ? "is-hover" : ""}"></div>
       <button class="hud-fs-btn ${fsActive ? "is-active" : ""}" data-action="fullscreen" aria-label="${fsLabel}">${fsLabel}</button>
       ${promptHtml}
       ${toastHtml}
       ${silverTagHtml}
       ${onboardHtml}
+      ${grabBarHtml}
+      ${heldChipHtml}
       ${orientHtml}
       ${iosHintHtml}
     `;
     uiRoot.querySelector("[data-action='fullscreen']")?.addEventListener("click", () => {
       void handleToggleFullscreen();
     });
+    bindObsHudActions();
     bindBanners();
     return;
   }
 
   uiRoot.innerHTML = `
-    <div id="touch-pad" class="touch-pad" aria-hidden="true">
-      <div id="joy-base" class="joy-base">
-        <div id="joy-knob" class="joy-knob"></div>
-      </div>
-    </div>
-    <div class="hud-reticle ${hovered ? "is-hover" : ""}"></div>
+    ${grabbingObsId ? "" : `<div id="touch-pad" class="touch-pad" aria-hidden="true"><div id="joy-base" class="joy-base"><div id="joy-knob" class="joy-knob"></div></div></div>`}
+    <div class="hud-reticle ${activePromptItem ? "is-hover" : ""}"></div>
     <div id="hud-toast-slot">${toastHtml}</div>
     <div id="hud-orient-slot">${orientHtml}</div>
     <div id="hud-ios-slot">${iosHintHtml}</div>
+    <div id="hud-held-slot">${heldChipHtml}</div>
+    ${grabBarHtml}
     <div class="touch-utils">
-      <button class="touch-btn touch-util ${silverSight ? "is-active" : ""}" data-touch="silver" style="${state.knowledge.silverSightAwakened ? "" : "display:none"}" aria-label="銀光視界">銀光</button>
-      <button class="touch-btn touch-util ${rewound ? "is-rewound" : ""}" data-touch="tree" aria-label="世界樹">世界樹</button>
-      <button class="touch-btn touch-util" data-touch="journal" aria-label="探索筆記">筆記</button>
-      <button class="touch-btn touch-util ${fsActive ? "is-active" : ""}" data-touch="fullscreen" aria-label="${fsLabel}">${fsLabel}</button>
-      <button class="touch-btn touch-util" data-touch="menu" aria-label="選單">選單</button>
+      <button class="touch-btn touch-util ${silverSight ? "is-active" : ""}" data-touch="silver" style="${state.knowledge.silverSightAwakened ? "" : "display:none"}" aria-label="銀光視界">F</button>
+      <button class="touch-btn touch-util ${rewound ? "is-rewound" : ""}" data-touch="tree" aria-label="世界樹">T</button>
+      <button class="touch-btn touch-util" data-touch="journal" aria-label="探索筆記">J</button>
+      <button class="touch-btn touch-util ${fsActive ? "is-active" : ""}" data-touch="fullscreen" aria-label="${fsLabel}">${fsActive ? "縮" : "全"}</button>
+      <button class="touch-btn touch-util" data-touch="menu" aria-label="選單">設</button>
     </div>
-    <button class="touch-btn touch-interact ${hovered ? "is-ready" : ""}" data-touch="interact" ${hovered ? "" : "disabled"} aria-label="互動">${hovered ? hovered.label.replace(/^檢視|^閱讀|^操作/, "互動 ") : "互動"}</button>
+    ${
+      grabbingObsId
+        ? ""
+        : `<button class="touch-btn touch-interact ${activePromptItem ? "is-ready" : ""}" data-touch="interact" ${activePromptItem ? "" : "disabled"} aria-label="互動">${activePromptItem ? activePromptItem.label.replace(/^檢視|^閱讀|^操作|^抓住|^拿起|^推拉或坐上/, "互動 ") : "互動"}</button>`
+    }
   `;
 
-  touchCtrl.attach(
-    uiRoot.querySelector("#touch-pad"),
-    uiRoot.querySelector("#joy-base"),
-    uiRoot.querySelector("#joy-knob"),
-  );
+  if (!grabbingObsId) {
+    touchCtrl.attach(
+      uiRoot.querySelector("#touch-pad"),
+      uiRoot.querySelector("#joy-base"),
+      uiRoot.querySelector("#joy-knob"),
+    );
+  }
 
   uiRoot.querySelector("[data-touch='interact']")?.addEventListener("click", () => {
-    if (hovered) enterInspect(hovered);
+    if (hoveredObs) interactObservatory(hoveredObs);
+    else if (hovered) enterInspect(hovered);
   });
   uiRoot.querySelector("[data-touch='silver']")?.addEventListener("click", () => {
     toggleSilverSight();
   });
   uiRoot.querySelector("[data-touch='tree']")?.addEventListener("click", () => {
+    grabbingObsId = null;
     worldTreeView.resetSelection();
     setMode("tree");
   });
   uiRoot.querySelector("[data-touch='journal']")?.addEventListener("click", () => {
+    grabbingObsId = null;
     journalView.prepareOpen();
     setMode("journal");
   });
@@ -777,8 +1174,10 @@ function renderHUD(): void {
     void handleToggleFullscreen();
   });
   uiRoot.querySelector("[data-touch='menu']")?.addEventListener("click", () => {
+    grabbingObsId = null;
     setMode("menu");
   });
+  bindObsHudActions();
   bindBanners();
 }
 
@@ -1127,11 +1526,14 @@ function renderTitleUI(): void {
     <div class="title-screen">
       <div class="title-center">
         <h1 class="title-logo">RE:WORLD</h1>
-        <p class="title-subtitle">銀鏡聖所</p>
+        <p class="title-subtitle">銀鏡聖所 · 光與影的觀測庭</p>
         <div class="title-actions">
-          ${hasExistingSave ? `<button class="btn-primary" data-title="continue">繼續探索</button>` : ""}
-          <button class="${hasExistingSave ? "btn-ghost" : "btn-primary"}" data-title="start">開始探索</button>
+          ${hasExistingSave ? `<button class="btn-primary" data-title="continue">繼續旅程</button>` : ""}
+          <button class="${hasExistingSave ? "btn-ghost" : "btn-primary"}" data-title="start">開始新旅程</button>
+          <button class="btn-accent" data-title="quicktest">觀測庭原型測試</button>
+          ${hasQuickTestSave ? `<button class="btn-ghost" data-title="quicktest-reset">重置測試歷史</button>` : ""}
           <button class="btn-ghost" data-title="help">操作說明</button>
+          <button class="btn-ghost" data-title="settings">設定</button>
         </div>
         ${saveWarning ? `<div class="title-warn">${saveWarning}</div>` : ""}
       </div>
@@ -1139,8 +1541,14 @@ function renderTitleUI(): void {
   `;
   uiRoot.querySelector("[data-title='start']")?.addEventListener("click", startNewGame);
   uiRoot.querySelector("[data-title='continue']")?.addEventListener("click", continueGame);
+  uiRoot.querySelector("[data-title='quicktest']")?.addEventListener("click", () => startQuickTest(false));
+  uiRoot.querySelector("[data-title='quicktest-reset']")?.addEventListener("click", () => startQuickTest(true));
   uiRoot.querySelector("[data-title='help']")?.addEventListener("click", () => {
     showControlsHelp = true;
+    setMode("menu");
+  });
+  uiRoot.querySelector("[data-title='settings']")?.addEventListener("click", () => {
+    showControlsHelp = false;
     setMode("menu");
   });
 }
@@ -1320,6 +1728,7 @@ function renderMenuUI(): void {
   uiRoot.querySelector("[data-menu='unstuck']")?.addEventListener("click", () => {
     const sp = getSafeSpawnForRoom(state.world.roomId);
     pose.x = sp.x;
+    pose.y = (sp.y ?? 0) + 1.65;
     pose.z = sp.z;
     pose.yaw = sp.yaw;
     pose.pitch = 0;
@@ -1392,7 +1801,7 @@ function renderUI(): void {
   } else if (mode === "journal") {
     journalView.render(uiRoot, state, notesData, {
       onClose: () => {
-        saveNotesStore(notesData);
+        saveNotesStore(notesData, undefined, activeNotesKey);
         setMode("explore");
       },
       onSave: () => persist(),
@@ -1435,6 +1844,29 @@ function detectHoveredInteractable(): InteractableDef | null {
   return best;
 }
 
+function detectHoveredObservatory(): ObservatoryInteractable | null {
+  env.camera.getWorldDirection(camDir);
+  let best: ObservatoryInteractable | null = null;
+  let bestScore = -1;
+  const curFloor = pose.y - 1.65;
+
+  for (const item of obsMechs.items) {
+    if (item.anchor.y < -50) continue;
+    if (item.floorHint !== undefined && Math.abs(curFloor - item.floorHint) > 2.8) continue;
+    toItem.copy(item.anchor).sub(env.camera.position);
+    const dist = toItem.length();
+    if (dist > item.maxDist) continue;
+    const dot = toItem.normalize().dot(camDir);
+    if (dot < 0.78) continue;
+    const score = dot - dist * 0.04;
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------------------
 // Read-only test inspection handle (NO mutation methods — strictly read-only!)
 // ---------------------------------------------------------------------------
@@ -1445,9 +1877,13 @@ function detectHoveredInteractable(): InteractableDef | null {
   isFullscreen: () => isFullscreenActive(),
   getState: () => JSON.parse(JSON.stringify(state)),
   getPlayerPose: () => ({ ...pose }),
-  getHoveredId: () => hovered?.id ?? null,
-  getInteractables: () =>
-    mechs.items.map((it) => ({
+  getHoveredId: () => hoveredObs?.id ?? hovered?.id ?? null,
+  getGrabbingId: () => grabbingObsId,
+  getOptics: () => lastOptics,
+  getFps: () => measuredFps,
+  getActiveKeys: () => ({ saveKey: activeSaveKey, notesKey: activeNotesKey }),
+  getInteractables: () => [
+    ...mechs.items.map((it) => ({
       id: it.id,
       label: it.label,
       x: it.anchor.x,
@@ -1455,6 +1891,15 @@ function detectHoveredInteractable(): InteractableDef | null {
       z: it.anchor.z,
       maxDist: it.maxDist,
     })),
+    ...obsMechs.items.map((it) => ({
+      id: it.id,
+      label: it.label,
+      x: it.anchor.x,
+      y: it.anchor.y,
+      z: it.anchor.z,
+      maxDist: it.maxDist,
+    })),
+  ],
 };
 
 // ---------------------------------------------------------------------------
@@ -1488,6 +1933,44 @@ function frame(now: number): void {
     }
   }
 
+  obsFpsFrames++;
+  obsFpsAccum += dt;
+  if (obsFpsAccum >= 0.5) {
+    measuredFps = Math.round(obsFpsFrames / obsFpsAccum);
+    obsFpsFrames = 0;
+    obsFpsAccum = 0;
+  }
+
+  // Observatory unlatched blinds slowly raise via counterweight
+  const obs = state.world.observatory;
+  if (!obs.blindsLatched && obs.blindsOpen < 1.0 && grabbingObsId !== "obs-blinds") {
+    obs.blindsOpen = Math.min(1.0, obs.blindsOpen + dt * 0.28);
+  }
+  // Armillary lock jitter impulse decays smoothly
+  if (obs.armillaryLockImpulse > 0) {
+    obs.armillaryLockImpulse = Math.max(0, obs.armillaryLockImpulse - dt * 2.6);
+  }
+  // Irreversible counterweight & stone wall animation sequence (~2.2s)
+  if (obs.doorSequenceTriggered && obs.wallProgress < 1.0) {
+    obsSeqTimer += dt;
+    obs.wallProgress = Math.min(1.0, obs.wallProgress + dt * 0.48);
+    if (obs.wallProgress >= 1.0) {
+      finalizeWallSequence(state, env.captureThumbnail());
+      if (obs.wallOutcome === "tuned") {
+        obsWaterDelayTimer = 2.1;
+      }
+      persist();
+    }
+  }
+  // Distant underground water resonance a few seconds after State C light channel completes!
+  if (obsWaterDelayTimer > 0) {
+    obsWaterDelayTimer -= dt;
+    if (obsWaterDelayTimer <= 0 && !obs.waterSoundPlayed) {
+      obs.waterSoundPlayed = true;
+      playDistantWaterChannel();
+    }
+  }
+
   // Smooth Silver Sight blend
   const targetBlend = silverSight ? 1 : 0;
   silverBlend += (targetBlend - silverBlend) * Math.min(1, dt * 6);
@@ -1513,13 +1996,13 @@ function frame(now: number): void {
     env.camera.position.lerp(inspectTargetPos, Math.min(1, dt * 7));
     env.camera.lookAt(inspectLookAt);
   } else {
-    player.update(dt, pose, arch.colliders);
+    player.update(dt, pose, arch.colliders, obsArch.floorZones);
     env.camera.position.set(pose.x, pose.y, pose.z);
     env.camera.rotation.order = "YXZ";
     env.camera.rotation.y = pose.yaw;
     env.camera.rotation.x = pose.pitch;
 
-    // Detect Sanctum entry for Node 4 unlock
+    // Detect Sanctum & Courtyard entry for World Tree nodes
     const curRoom = detectRoomId(pose.x, pose.z);
     if (curRoom !== state.world.roomId) {
       state.world.roomId = curRoom;
@@ -1530,6 +2013,20 @@ function frame(now: number): void {
           showToast("已抵達銀樹聖壇 · 世界樹已記錄新節點", 4.0);
           persist();
         }
+      } else if (curRoom === "courtyard" && !obs.courtyardNodeCreated) {
+        obs.courtyardNodeCreated = true;
+        addObservatoryNode(state, {
+          nodeId: "obs-courtyard",
+          parentId: state.nodes.some((n) => n.nodeId === "n5-awakened")
+            ? "n5-awakened"
+            : state.activeNodeId,
+          title: "初抵中央觀測庭",
+          summary: "穿過石廊，抵達下沉的中央觀測庭。",
+          roomId: "courtyard",
+          relPos: { x: 0.96, y: 0.48 },
+          thumbnail: env.captureThumbnail(),
+        });
+        persist();
       }
     }
 
@@ -1543,12 +2040,18 @@ function frame(now: number): void {
         }
       }
       const nextHover = detectHoveredInteractable();
-      if (nextHover?.id !== hovered?.id) {
+      const nextObsHover = detectHoveredObservatory();
+      if (nextHover?.id !== hovered?.id || nextObsHover?.id !== hoveredObs?.id) {
         hovered = nextHover;
+        hoveredObs = nextObsHover;
         renderHUD();
       }
     }
   }
+
+  // Compute handheld tool world position (right-lower field of view)
+  const handPos = new THREE.Vector3(0.32, -0.26, -0.58).applyMatrix4(env.camera.matrixWorld);
+  lastOptics = evaluateOptics(obs, { x: handPos.x, y: handPos.y, z: handPos.z });
 
   arch.updateDynamic(dt, elapsed, {
     forecourtGateOpen: state.world.forecourtGateOpen,
@@ -1563,9 +2066,18 @@ function frame(now: number): void {
     silverBlend,
   });
 
+  obsArch.updateDynamic(dt, elapsed, {
+    indoorLightLevel: lastOptics.indoorLightLevel,
+    undergroundChannelActive: lastOptics.undergroundChannelActive,
+    poolGoldenPointActive: lastOptics.poolGoldenPointActive,
+    holeShaftLit: lastOptics.holeShaftLit,
+  });
+
+  obsMechs.updateVisuals(dt, elapsed, obs, lastOptics, handPos, grabbingObsId);
   mechs.updateVisuals(dt, elapsed, state, silverBlend);
   env.renderer.render(env.scene, env.camera);
   requestAnimationFrame(frame);
 }
 
+void triggerIrreversibleDoorSequence;
 requestAnimationFrame(frame);

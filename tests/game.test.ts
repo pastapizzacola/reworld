@@ -206,7 +206,7 @@ describe("Complete Mainline Puzzle Flow & Rewind Semantics", () => {
     const state = createNewGameState(1234);
     state.knowledge.playerNotes = "鏡像對偶筆記";
     assert.equal(saveGame(state, store), true);
-    assert.equal(SAVE_KEY, "reworld.v04.save");
+    assert.equal(SAVE_KEY, "reworld.v045.save");
 
     const loaded = loadGame(store);
     assert.equal(loaded.ok, true);
@@ -220,16 +220,16 @@ describe("Complete Mainline Puzzle Flow & Rewind Semantics", () => {
     assert.equal(store.getItem("reworld.v01.meta"), '{"meta":true}');
     assert.equal(store.getItem("reworld.v01.backup"), '{"backup":true}');
 
-    // Clearing v0.4 save leaves legacy keys intact
+    // Clearing v0.4.5 save leaves legacy keys intact
     clearSave(store);
-    assert.equal(store.getItem("reworld.v04.save"), null);
+    assert.equal(store.getItem("reworld.v045.save"), null);
     assert.equal(store.getItem("reworld.v01"), '{"legacy":true}');
 
     // Corrupted save is reported without overwriting
-    store.setItem("reworld.v04.save", "{broken-json");
+    store.setItem("reworld.v045.save", "{broken-json");
     const bad = loadGame(store);
     assert.equal(bad.ok, false);
-    assert.equal(store.getItem("reworld.v04.save"), "{broken-json");
+    assert.equal(store.getItem("reworld.v045.save"), "{broken-json");
   });
 
   it("loads v0.2.0 saves seamlessly with default touchMode & quality and round-trips v0.2.1 settings", () => {
@@ -569,5 +569,206 @@ describe("Independent Linked Notes Store & Non-Truncating Legacy Migration", () 
     assert.equal(saveNotesStore(data, store).ok, true);
     const reloaded = loadNotesStore(store);
     assert.equal(reloaded.data.pages.length, 6);
+  });
+});
+
+// =========================================================================
+// RE:WORLD v0.4.5-proto — 《光與影的觀測庭》 unit tests
+// =========================================================================
+import {
+  QUICKTEST_NOTES_KEY,
+  LEGACY_V04_NOTES_KEY,
+  LEGACY_V04_SAVE_KEY,
+} from "../src/notesStore";
+import { QUICKTEST_SAVE_KEY } from "../src/save";
+import {
+  CHAIR_PROJECTION_MARK,
+  MAIN_MIRROR_TARGET_PITCH,
+  MAIN_MIRROR_TARGET_YAW,
+  SMALL_MIRROR_TARGET_PITCH,
+  SMALL_MIRROR_TARGET_YAW,
+  applyHybridDetent,
+  createQuickTestGameState,
+  isCompoundC01Formed,
+  isSmallMirrorTuned,
+} from "../src/observatory/state";
+import { evaluateOptics } from "../src/observatory/optics";
+import {
+  applyObservatoryDrag,
+  finalizeWallSequence,
+  flipSlide,
+  insertSlideIntoProjector,
+  pickupSlide,
+  pickupTool,
+  rotateSlide,
+  triggerIrreversibleDoorSequence,
+} from "../src/observatory/interaction";
+
+describe("v0.4.5-proto Save & Quick-Test Namespace Isolation", () => {
+  it("keeps formal, quicktest, v0.4, and v0.2 keys strictly isolated", () => {
+    assert.equal(SAVE_KEY, "reworld.v045.save");
+    assert.equal(NOTES_KEY, "reworld.v045.notes");
+    assert.equal(QUICKTEST_SAVE_KEY, "reworld.v045.quicktest");
+    assert.equal(QUICKTEST_NOTES_KEY, "reworld.v045.quicktest.notes");
+    assert.notEqual(SAVE_KEY, LEGACY_V04_SAVE_KEY);
+    assert.notEqual(NOTES_KEY, LEGACY_V04_NOTES_KEY);
+
+    const store = makeMemoryStorage();
+    store.setItem(LEGACY_V04_SAVE_KEY, '{"marker":"v04-untouched"}');
+    store.setItem(LEGACY_V02_SAVE_KEY, '{"marker":"v02-untouched"}');
+
+    const qtState = createQuickTestGameState(5000);
+    assert.equal(canOpenE0SideDoor(qtState), true, "Quick test must legitimately pass E0 guard");
+    assert.equal(saveGame(qtState, store, QUICKTEST_SAVE_KEY), true);
+    const formalLoaded = loadGame(store, SAVE_KEY, false);
+    assert.equal(formalLoaded.ok, true);
+    if (formalLoaded.ok) assert.equal(formalLoaded.state, null, "Quick test must not populate formal save");
+
+    const qtNotes = createEmptyNotesStore();
+    createNotePage(qtNotes, "測試筆記", "僅存在快速測試空間");
+    assert.equal(saveNotesStore(qtNotes, store, QUICKTEST_NOTES_KEY).ok, true);
+    assert.equal(loadNotesStore(store, NOTES_KEY).data.pages.length, 0);
+
+    // Quick-test mode must NEVER trigger legacy migration
+    const mig = migrateLegacyV02Notes(qtNotes, store, 6000, QUICKTEST_NOTES_KEY);
+    assert.equal(mig.imported, false);
+    assert.equal(store.getItem(LEGACY_V04_SAVE_KEY), '{"marker":"v04-untouched"}');
+    assert.equal(store.getItem(LEGACY_V02_SAVE_KEY), '{"marker":"v02-untouched"}');
+  });
+});
+
+describe("v0.4.5-proto Continuous Optics & 12 Behaviors", () => {
+  it("computes continuous mirror sweep, blinds extinction, chair/slide projections, flip/rotate, wrong slides & coupler", () => {
+    const s = createQuickTestGameState(1000);
+    const obs = s.world.observatory;
+
+    // 1. Turning main mirror moves end spot continuously
+    obs.mainMirrorYaw = -20;
+    const o1 = evaluateOptics(obs);
+    obs.mainMirrorYaw = 0;
+    const o2 = evaluateOptics(obs);
+    assert.notEqual(o1.mainBeam.end.z, o2.mainBeam.end.z);
+
+    // 9. Fully closing blinds extinguishes Window 1 source completely
+    obs.blindsOpen = 0;
+    const closedOpt = evaluateOptics(obs);
+    assert.equal(closedOpt.win1Beam.active, false);
+    assert.equal(closedOpt.mainBeam.active, false);
+    assert.equal(closedOpt.chairProjVisible, false);
+
+    // 8. Half-open blinds restores beam & adjusts darkness
+    obs.blindsOpen = 0.55;
+    obs.wallProgress = 1.0;
+    obs.mainMirrorYaw = MAIN_MIRROR_TARGET_YAW;
+    obs.mainMirrorPitch = MAIN_MIRROR_TARGET_PITCH;
+    obs.chairPos = CHAIR_PROJECTION_MARK;
+    const midOpt = evaluateOptics(obs);
+    assert.equal(midOpt.chairProjVisible, true);
+    assert.ok(midOpt.indoorLightLevel > 0.2 && midOpt.indoorLightLevel < 0.8);
+
+    // 4. Sliding chair away shifts/hides chair projection
+    const prevZ = midOpt.chairProjPos.z;
+    obs.chairPos = 0.95;
+    const farOpt = evaluateOptics(obs);
+    assert.ok(farOpt.chairProjPos.z !== prevZ);
+
+    // 5. Wrong slide STILL projects its own glyph
+    pickupSlide(s, "water");
+    insertSlideIntoProjector(s, "water");
+    const wrongSlideOpt = evaluateOptics(obs);
+    assert.equal(wrongSlideOpt.slideProjVisible, true);
+    assert.equal(wrongSlideOpt.slideProjGlyphId, "G04");
+    assert.equal(wrongSlideOpt.c01Aligned, false);
+
+    // 6 & 7. Print slide flips & rotates in sync, forms C01 only when upright & unflipped
+    obs.chairPos = CHAIR_PROJECTION_MARK;
+    pickupSlide(s, "print");
+    insertSlideIntoProjector(s, "print");
+    assert.equal(evaluateOptics(obs).slideProjFlipped, true, "Initial print slide starts flipped");
+    assert.equal(isCompoundC01Formed(obs), false);
+    flipSlide(s, "print");
+    rotateSlide(s, "print", -1); // 1 -> 0 upright
+    assert.equal(isCompoundC01Formed(obs), true);
+    assert.equal(evaluateOptics(obs).c01Aligned, true);
+
+    // 10. Ordinary surface hits react (desk ink / mural / ceiling / floor hole)
+    obs.mainMirrorYaw = 0; obs.mainMirrorPitch = 52;
+    assert.equal(evaluateOptics(obs).ceilingChainsRevealed, true);
+    obs.mainMirrorYaw = -66.4; obs.mainMirrorPitch = -9.0;
+    assert.equal(evaluateOptics(obs).deskInkRevealed, true);
+    obs.mainMirrorYaw = -19.0; obs.mainMirrorPitch = 6.6;
+    assert.equal(evaluateOptics(obs).muralLinesRevealed, true);
+    obs.mainMirrorYaw = 54.5; obs.mainMirrorPitch = -40.1;
+    assert.equal(evaluateOptics(obs).holeShaftLit, true);
+
+    // 12. Handheld bronze coupler inside beam visibly bends secondary ray
+    obs.mainMirrorYaw = 0; obs.mainMirrorPitch = -4;
+    pickupTool(s, "coupler");
+    const cpOpt = evaluateOptics(obs, { x: -10.0, y: 5.3, z: -44.6 });
+    assert.equal(cpOpt.couplerInBeam, true);
+    assert.equal(cpOpt.couplerBeam.active, true);
+  });
+
+  it("supports State A / B / 15-degree near-miss / first-try zero-prerequisite State C & hybrid damping", () => {
+    // Hybrid C damping rests freely between 15° ticks
+    const mid = applyHybridDetent(7.2, 15);
+    assert.ok(Math.abs(mid.deg - 7.2) < 0.01);
+
+    // First-ever North entry -> direct State C with ZERO prerequisites (no B, no mural, no C01, no notes!)
+    const freshC = createQuickTestGameState(2000);
+    const obsC = freshC.world.observatory;
+    obsC.smallMirrorYaw = SMALL_MIRROR_TARGET_YAW;
+    obsC.smallMirrorPitch = SMALL_MIRROR_TARGET_PITCH;
+    assert.equal(isSmallMirrorTuned(obsC), "tuned");
+    triggerIrreversibleDoorSequence(freshC, {
+      onChainSequenceStart: () => {},
+      onCaptureThumb: () => undefined,
+    });
+    assert.equal(obsC.wallOutcome, "tuned");
+    obsC.wallProgress = 1.0;
+    const cOpt = evaluateOptics(obsC);
+    assert.equal(cOpt.undergroundChannelActive, true);
+    assert.equal(cOpt.poolGoldenPointActive, true);
+    // Closing observation lid does NOT cut State C main slot beam
+    obsC.holeLidOpen = 0;
+    assert.equal(evaluateOptics(obsC).poolGoldenPointActive, true);
+
+    // Near-miss (15° off) produces skewed weak leak instead of silent identical failure
+    const nearMiss = createQuickTestGameState(3000);
+    nearMiss.world.observatory.smallMirrorYaw = 15;
+    nearMiss.world.observatory.smallMirrorPitch = -30;
+    assert.equal(isSmallMirrorTuned(nearMiss.world.observatory), "near-miss");
+    triggerIrreversibleDoorSequence(nearMiss, {
+      onChainSequenceStart: () => {},
+      onCaptureThumb: () => undefined,
+    });
+    assert.equal(nearMiss.world.observatory.wallOutcome, "near-miss");
+    nearMiss.world.observatory.wallProgress = 1.0;
+    const nmOpt = evaluateOptics(nearMiss.world.observatory);
+    assert.equal(nmOpt.nearMissLeakVisible, true);
+    assert.equal(nmOpt.poolGoldenPointActive, false);
+
+    // Rewinding restores item locations so future coupler cannot leak back into State A
+    const rw = createQuickTestGameState(4000);
+    const hooks = {
+      onBronzeDetent: () => {},
+      onChairSlide: () => {},
+      onRopePull: () => {},
+      onGlassSlot: () => {},
+      onLocked: () => {},
+      onChainSequenceStart: () => {},
+      onCaptureThumb: () => undefined,
+      onToast: () => {},
+    };
+    applyObservatoryDrag("obs-west-door", 120, 0, rw, hooks);
+    rw.world.observatory.wallProgress = 1.0;
+    finalizeWallSequence(rw);
+    pickupTool(rw, "coupler");
+    assert.equal(rw.world.observatory.couplerLocation, "hand");
+    assert.equal(rewindToNode(rw, "obs-before-door"), true);
+    assert.equal(rw.world.observatory.wallProgress, 0);
+    assert.equal(rw.world.observatory.couplerLocation, "alcove");
+    assert.equal(rw.world.observatory.heldTool, null);
+    assert.equal(evaluateOptics(rw.world.observatory).poolGoldenPointActive, false);
   });
 });

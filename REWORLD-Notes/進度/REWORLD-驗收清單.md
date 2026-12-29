@@ -40,6 +40,15 @@
 - [x] 合字臺順序敏感驗證與雙向連結筆記（建立／`[[連結]]`／反連／改名同步／JSON 匯入副本防撞名）通過。
 - [x] `dist/` HTTP、`REWORLD-v0.4.0.html` HTTP、`file://` 與 `touch-e2e.mjs` 回歸全過（`evidence/v0.4.0/release-check.txt`）。
 
+## v0.4.5-proto《光與影的觀測庭》自動化驗證（2026-12-29）
+
+- [x] `tsc --noEmit` 零錯誤、單元測試 16/16 通過（`evidence/v0.4.5-proto/unit.txt`）、`vite build` 通過（`build.txt`）。
+- [x] 獨立存檔鍵隔離（`reworld.v045.save`、`reworld.v045.notes`、`reworld.v045.quicktest`、`reworld.v045.quicktest.notes`）與重新載入保留驗證通過。
+- [x] 真實輸入走完 E0 → 暗廊 → `+2m` 露台 → 天文環 → 回音長廊 `+8m` 門閂 → 光學室雙窗 → 正門配重封窗 → 壁畫 → 刻片／鏡面／椅／百葉實驗 → 回溯還原物件 → 預調導光 → 西池平台 → 分支世界樹 → 手機橫向介面，共 16 張實機截圖完成人工檢視。
+- [x] 離線單檔 `_release/REWORLD-v0.4.5-proto.html` 與 `_release/v045.html`（1,184 KB）SHA-256 一致、零外部請求、零內部資料／劇透外洩（`evidence/v0.4.5-proto/release-check.txt`）。
+- [ ] 3 段 `.webm` 連續影片（受限於環境無 Playwright `ffmpeg-win64.exe`）。
+- [ ] 實體手機與實體 GPU 效能與觸控實測。
+
 ## 尚未驗證（需真人／實體裝置）
 
 - [ ] 實體 GPU 幀率、Pointer Lock 實際滑鼠手感與右鍵長拖曳體感。

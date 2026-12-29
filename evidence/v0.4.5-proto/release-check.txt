@@ -1,0 +1,6 @@
+PASS: SHA-256 identical (9646569f2370ed897d8ba440e97310cf71d777015fe0b7d4acad6d66be73e005)
+PASS: Bundle size 1184 KB
+PASS: Leak audit clean (10 forbidden patterns checked)
+PASS: dist/ HTTP (prologue) (0 errors, 0 external requests)
+PASS: _release/REWORLD-v0.4.5-proto.html HTTP (quicktest+T) (0 errors, 0 external requests)
+PASS: _release/v045.html file:// (prologue) (0 errors, 0 external requests)

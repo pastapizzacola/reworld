@@ -74,9 +74,14 @@ export class WorldTreeView {
       .map((id) => nodes.find((n) => n.nodeId === id))
       .filter((n): n is TimelineNode => Boolean(n));
 
-    const hasBranches = nodes.some((n) => n.parentId === "c1-k-origin");
-    const spineSpan = hasBranches ? Math.min(760, svgW * 0.62) : Math.min(920, (spine.length - 1) * 180);
-    const startX = hasBranches ? 82 : Math.max(120, (svgW - spineSpan) * 0.5);
+    const hasBranches = nodes.some(
+      (n) =>
+        n.parentId === "c1-k-origin" ||
+        n.nodeId === "obs-courtyard" ||
+        n.nodeId.startsWith("obs-after-wall-"),
+    );
+    const spineSpan = hasBranches ? Math.min(620, svgW * 0.48) : Math.min(920, (spine.length - 1) * 180);
+    const startX = hasBranches ? 64 : Math.max(120, (svgW - spineSpan) * 0.5);
 
     spine.forEach((n, i) => {
       const t = spine.length <= 1 ? 0 : i / (spine.length - 1);
@@ -95,11 +100,30 @@ export class WorldTreeView {
     if (kShade) coords.set(kShade.nodeId, { x: kOrigin.x + 138, y: midY });
     if (kEcho) coords.set(kEcho.nodeId, { x: kOrigin.x + 128, y: midY + 102 });
 
-    // Continuation after 影止
+    // Continuation after 影止 (v0.4.0 compat)
     const fNode = nodes.find((n) => n.nodeId === "c1-f-water-fall");
     const s13Node = nodes.find((n) => n.nodeId === "c1-thirteenth");
     if (fNode) coords.set(fNode.nodeId, { x: kOrigin.x + 258, y: midY - 14 });
     if (s13Node) coords.set(s13Node.nodeId, { x: kOrigin.x + 368, y: midY + 6 });
+
+    // v0.4.5-proto Observatory branch tree layout fanning cleanly rightwards from n5-awakened
+    const n5Pos = coords.get("n5-awakened") ?? { x: startX + spineSpan * 0.85, y: midY };
+    const obsCourtyard = nodes.find((n) => n.nodeId === "obs-courtyard");
+    if (obsCourtyard) coords.set(obsCourtyard.nodeId, { x: n5Pos.x + 125, y: midY });
+    const ctPos = coords.get("obs-courtyard") ?? { x: n5Pos.x + 125, y: midY };
+    const obsBefore = nodes.find((n) => n.nodeId === "obs-before-door");
+    if (obsBefore) coords.set(obsBefore.nodeId, { x: ctPos.x + 135, y: midY });
+    const befPos = coords.get("obs-before-door") ?? { x: ctPos.x + 135, y: midY };
+    const obsNorthTuned = nodes.find((n) => n.nodeId === "obs-north-tuned");
+    if (obsNorthTuned) coords.set(obsNorthTuned.nodeId, { x: befPos.x + 130, y: midY + 86 });
+
+    const wallBranches = nodes.filter((n) => n.nodeId.startsWith("obs-after-wall-"));
+    wallBranches.forEach((wb, idx) => {
+      const parentPos = wb.parentId ? coords.get(wb.parentId) : undefined;
+      const base = parentPos ?? befPos;
+      const yOffset = wb.parentId === "obs-north-tuned" ? 18 : idx === 0 ? -78 : -18 * (idx + 1);
+      coords.set(wb.nodeId, { x: base.x + 140, y: base.y + yOffset });
+    });
 
     // Any fallback nodes not yet assigned
     nodes.forEach((n, idx) => {

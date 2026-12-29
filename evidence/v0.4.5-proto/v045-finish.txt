@@ -1,0 +1,10 @@
+PASS: Fresh zero-prereq direct State C achieved on first visit!
+PERF traversal Optics->Courtyard->Pool=50.9s
+SHOT: 13-pool-light-point.png
+SHOT: 15-timeline-branches.png
+PASS: World Tree neutral labels verified (no spoiler branch tags)
+PASS: Rewinding to n0 locks E0 guard (astrolabeSolved=false)
+PASS: Save isolation & reload persistence verified!
+SHOT: 16-mobile-gameplay.png
+PERF mobile-emulated(844x390/915x412, software WebGL, smooth) FPS=20
+ALL REMAINING CHECKS PASSED (0 ERRORS)!

@@ -3,7 +3,10 @@
 
 import type { StorageLike } from "./save";
 
-export const NOTES_KEY = "reworld.v04.notes";
+export const NOTES_KEY = "reworld.v045.notes";
+export const QUICKTEST_NOTES_KEY = "reworld.v045.quicktest.notes";
+export const LEGACY_V04_NOTES_KEY = "reworld.v04.notes";
+export const LEGACY_V04_SAVE_KEY = "reworld.v04.save";
 export const LEGACY_V02_SAVE_KEY = "reworld.v02.save";
 
 export interface NotePage {
@@ -75,11 +78,12 @@ export function validateNoteTitle(
 
 export function loadNotesStore(
   storage: StorageLike | null = getDefaultStorage(),
+  storageKey = NOTES_KEY,
 ): { data: NotesStoreData; error?: string } {
   if (!storage) return { data: createEmptyNotesStore() };
   let raw: string | null = null;
   try {
-    raw = storage.getItem(NOTES_KEY);
+    raw = storage.getItem(storageKey);
   } catch {
     return {
       data: createEmptyNotesStore(),
@@ -134,6 +138,7 @@ export function loadNotesStore(
 export function saveNotesStore(
   data: NotesStoreData,
   storage: StorageLike | null = getDefaultStorage(),
+  storageKey = NOTES_KEY,
 ): NotesSaveResult {
   if (!storage) {
     return { ok: false, message: "只保留在本頁，請匯出" };
@@ -141,9 +146,9 @@ export function saveNotesStore(
   try {
     data.revision = (data.revision ?? 0) + 1;
     const serialized = JSON.stringify(data);
-    storage.setItem(NOTES_KEY, serialized);
+    storage.setItem(storageKey, serialized);
     // Read-back verification (per 02_UI與玩家筆記.md)
-    const verify = storage.getItem(NOTES_KEY);
+    const verify = storage.getItem(storageKey);
     if (verify !== serialized) {
       return { ok: false, message: "寫入驗證失敗，請匯出" };
     }
@@ -154,57 +159,103 @@ export function saveNotesStore(
 }
 
 /**
- * Non-truncating read-only migration of legacy `reworld.v02.save` `knowledge.playerNotes`.
- * Reads raw JSON string directly (NEVER passes through old 4000-char slice).
- * Never mutates `reworld.v02.save`, never duplicate-imports, and creates a page ONLY if non-empty.
+ * Non-truncating read-only migration of legacy notes (reworld.v04.notes and/or reworld.v02.save).
+ * Reads raw JSON strings directly (NEVER truncates at 4000 chars).
+ * Never mutates legacy keys, never duplicate-imports, and NEVER runs in quick-test mode.
  */
 export function migrateLegacyV02Notes(
   data: NotesStoreData,
   storage: StorageLike | null = getDefaultStorage(),
   now = Date.now(),
+  storageKey = NOTES_KEY,
 ): { imported: boolean; page?: NotePage } {
+  if (storageKey !== NOTES_KEY) return { imported: false };
   if (data.legacyV02Imported || !storage) return { imported: false };
-  // Guard against duplicate import even if flag was somehow unset
-  if (data.pages.some((p) => p.importedFrom === LEGACY_V02_SAVE_KEY)) {
-    data.legacyV02Imported = true;
-    return { imported: false };
-  }
-  let raw: string | null = null;
+  let importedAny = false;
+  let firstImported: NotePage | undefined;
+
+  // 1. Read-only copy from reworld.v04.notes (if present & not already imported)
   try {
-    raw = storage.getItem(LEGACY_V02_SAVE_KEY);
-  } catch {
-    return { imported: false };
-  }
-  if (!raw) return { imported: false };
-  try {
-    const parsed = JSON.parse(raw) as { knowledge?: { playerNotes?: unknown } };
-    const notes = parsed?.knowledge?.playerNotes;
-    if (typeof notes !== "string" || notes.trim().length === 0) {
-      data.legacyV02Imported = true;
-      return { imported: false };
+    const v04Raw = storage.getItem(LEGACY_V04_NOTES_KEY);
+    if (v04Raw) {
+      const parsed = JSON.parse(v04Raw) as { pages?: NotePage[] };
+      if (Array.isArray(parsed?.pages)) {
+        for (const p of parsed.pages) {
+          if (
+            !p ||
+            typeof p.title !== "string" ||
+            typeof p.body !== "string" ||
+            p.body.trim().length === 0
+          ) {
+            continue;
+          }
+          if (data.pages.some((ex) => ex.importedFrom === `${LEGACY_V04_NOTES_KEY}:${p.id}`)) {
+            continue;
+          }
+          let title = p.title;
+          let n = 2;
+          while (data.pages.some((ex) => ex.title === title)) {
+            title = `${p.title}（舊版 ${n++}）`;
+          }
+          const copy: NotePage = {
+            id: `legacy-v04-${p.id}`,
+            title,
+            body: p.body,
+            updatedAt: typeof p.updatedAt === "number" ? p.updatedAt : now,
+            cursorPos: 0,
+            scrollTop: 0,
+            sourceNodeId: p.sourceNodeId,
+            importedFrom: `${LEGACY_V04_NOTES_KEY}:${p.id}`,
+          };
+          data.pages.push(copy);
+          if (!firstImported) firstImported = copy;
+          importedAny = true;
+        }
+      }
     }
-    let title = "銀鏡聖所・舊筆記";
-    let n = 2;
-    while (data.pages.some((p) => p.title === title)) {
-      title = `銀鏡聖所・舊筆記（${n++}）`;
-    }
-    const page: NotePage = {
-      id: "legacy-v02-notes",
-      title,
-      body: notes, // Exact unmodified full string (>4000 chars preserved)
-      updatedAt: now,
-      cursorPos: 0,
-      scrollTop: 0,
-      importedFrom: LEGACY_V02_SAVE_KEY,
-    };
-    data.pages.unshift(page);
-    data.legacyV02Imported = true;
-    if (!data.activePageId) data.activePageId = page.id;
-    saveNotesStore(data, storage);
-    return { imported: true, page };
   } catch {
-    return { imported: false };
+    // Ignore malformed legacy v04 notes
   }
+
+  // 2. Read-only copy from reworld.v02.save playerNotes (if not already imported)
+  if (!data.pages.some((p) => p.importedFrom === LEGACY_V02_SAVE_KEY)) {
+    try {
+      const raw = storage.getItem(LEGACY_V02_SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { knowledge?: { playerNotes?: unknown } };
+        const notes = parsed?.knowledge?.playerNotes;
+        if (typeof notes === "string" && notes.trim().length > 0) {
+          let title = "銀鏡聖所・舊筆記";
+          let n = 2;
+          while (data.pages.some((p) => p.title === title)) {
+            title = `銀鏡聖所・舊筆記（${n++}）`;
+          }
+          const page: NotePage = {
+            id: "legacy-v02-notes",
+            title,
+            body: notes, // Exact unmodified full string (>4000 chars preserved)
+            updatedAt: now,
+            cursorPos: 0,
+            scrollTop: 0,
+            importedFrom: LEGACY_V02_SAVE_KEY,
+          };
+          data.pages.unshift(page);
+          if (!firstImported) firstImported = page;
+          importedAny = true;
+        }
+      }
+    } catch {
+      // Ignore malformed legacy v02 save
+    }
+  }
+
+  data.legacyV02Imported = true;
+  if (importedAny) {
+    if (!data.activePageId && firstImported) data.activePageId = firstImported.id;
+    saveNotesStore(data, storage, storageKey);
+    return { imported: true, page: firstImported };
+  }
+  return { imported: false };
 }
 
 export function createNotePage(
